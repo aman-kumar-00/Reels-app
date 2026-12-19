@@ -25,15 +25,17 @@ DerivedData
 # Android/IntelliJ
 #
 build/
-.idea
-.gradle
+.idea/
+.gradle/
 local.properties
 *.iml
 *.hprof
 .cxx/
-*.keystore
-!debug.keystore
 .kotlin/
+
+# Android signing keys - keep private; do not commit
+*.keystore
+*.jks
 
 # node.js
 #
