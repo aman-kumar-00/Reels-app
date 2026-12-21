@@ -1,9 +1,10 @@
 import {Router, Request, Response} from 'express';
 import cloudinary from '../config/cloudinary';
+import authMiddleware from '../Middleware/authMiddleware';
 
 const router = Router();
 
-router.get('/signature', (req: Request, res: Response) => {
+router.get('/signature', authMiddleware, (req: Request, res: Response) => {
   try {
     const timestamp = Math.floor(Date.now() / 1000);
 

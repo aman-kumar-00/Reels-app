@@ -1,4 +1,5 @@
-import React, {useState} from 'react';
+import React, { useState } from 'react';
+
 import {
   ActivityIndicator,
   Alert,
@@ -14,10 +15,21 @@ import {
   View,
 } from 'react-native';
 
-import {useAuth} from '../context/AuthContext';
+import {
+  GoogleOneTapSignIn,
+  isNoSavedCredentialFoundResponse,
+  isSuccessResponse,
+} from 'react-native-nitro-google-signin';
 
-export default function Login({navigation}: any) {
-  const {login} = useAuth();
+import { useAuth } from '../context/AuthContext';
+
+GoogleOneTapSignIn.configure({
+  webClientId:
+    '30291157741-bj61d4h4q4pk7bng3ugomfn2q8haca4e.apps.googleusercontent.com',
+});
+
+export default function Login({ navigation }: any) {
+  const { login, googleLogin } = useAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -41,7 +53,7 @@ export default function Login({navigation}: any) {
         password,
       );
 
-       navigation.replace('Main');
+      navigation.replace('Main');
 
       /*
        * AuthContext updates the user state.
@@ -66,18 +78,41 @@ export default function Login({navigation}: any) {
   // ===============================
 
   const handleGoogleLogin = async () => {
-    /*
-     * Google authentication is not connected yet.
-     *
-     * Your old implementation used Appwrite.
-     * We will implement Google OAuth with our own
-     * Express backend later.
-     */
+    try {
+      setLoading(true);
 
-    Alert.alert(
-      'Coming Soon',
-      'Google login will be connected later.',
-    );
+      await GoogleOneTapSignIn.checkPlayServices();
+
+      let response = await GoogleOneTapSignIn.signIn();
+
+      if (isNoSavedCredentialFoundResponse(response)) {
+        response = await GoogleOneTapSignIn.createAccount();
+      }
+
+      if (isNoSavedCredentialFoundResponse(response)) {
+        response = await GoogleOneTapSignIn.presentExplicitSignIn();
+      }
+
+      if (isSuccessResponse(response)) {
+        const { idToken } = response.data;
+
+        if (!idToken) {
+          throw new Error('Google did not return an ID token');
+        }
+
+        await googleLogin(idToken);
+        navigation.replace('Main');
+      }
+    } catch (error: any) {
+      console.error('Google Sign-In error:', error);
+
+      Alert.alert(
+        'Google Sign-In Failed',
+        error?.message || 'Please try again.',
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -85,7 +120,7 @@ export default function Login({navigation}: any) {
       source={require('../assets/loginback.jpg')}
       style={styles.background}
       resizeMode="cover">
-      
+
       <View style={styles.overlay}>
         <KeyboardAvoidingView
           style={styles.container}
@@ -168,8 +203,12 @@ export default function Login({navigation}: any) {
           <View style={styles.card2}>
 
             <TouchableOpacity
-              style={styles.googleButton}
-              onPress={handleGoogleLogin}>
+              style={[
+                styles.googleButton,
+                loading && styles.disabledButton,
+              ]}
+              onPress={handleGoogleLogin}
+              disabled={loading}>
 
               <Image
                 source={require('../assets/google.png')}

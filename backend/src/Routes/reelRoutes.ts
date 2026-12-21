@@ -1,5 +1,6 @@
 import {Router, Request, Response} from 'express';
 import Reel from '../Model/Reel';
+import authMiddleware from '../Middleware/authMiddleware';
 
 const router = Router();
 
@@ -34,6 +35,7 @@ router.get(
 // CREATE a reel
 router.post(
   '/',
+    authMiddleware,
   async (req: Request, res: Response) => {
     try {
       const {

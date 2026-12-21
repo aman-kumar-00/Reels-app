@@ -49,6 +49,8 @@ interface AuthContextType {
     password: string,
   ) => Promise<void>;
 
+  googleLogin: (idToken: string) => Promise<void>;
+
   register: (
     name: string,
     email: string,
@@ -185,6 +187,43 @@ export const AuthProvider = ({
   };
 
   // ==================================================
+// GOOGLE LOGIN
+// ==================================================
+
+const googleLogin = async (idToken: string): Promise<void> => {
+  try {
+    const response = await fetch(
+      `${BACKEND_URL}/api/auth/google`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({idToken}),
+      },
+    );
+
+    const result = (await response.json()) as LoginResponse;
+
+    if (!response.ok) {
+      throw new Error(result.message || 'Google login failed');
+    }
+
+    const receivedToken = result.data.token;
+    const loggedInUser = result.data.user;
+
+    await Keychain.setGenericPassword('authToken', receivedToken);
+
+    setToken(receivedToken);
+    setUser(loggedInUser);
+  } catch (error) {
+    console.error('Google login error:', error);
+    throw error;
+  }
+};
+
+
+  // ==================================================
   // REGISTER
   // ==================================================
 
@@ -268,6 +307,7 @@ export const AuthProvider = ({
         token,
         loading,
         login,
+        googleLogin,
         register,
         logout,
       }}>

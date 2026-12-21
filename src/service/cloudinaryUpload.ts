@@ -19,10 +19,19 @@ const BACKEND_URL = 'http://localhost:5000';
 export const uploadReel = async (
   fileUri: string,
   fileName?: string,
+   token?: string | null,
 ): Promise<CloudinaryUploadResult> => {
   // Get signature from backend
   const signatureResponse = await fetch(
     `${BACKEND_URL}/api/cloudinary/signature`,
+
+    {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    }
+    
   );
 
   if (!signatureResponse.ok) {

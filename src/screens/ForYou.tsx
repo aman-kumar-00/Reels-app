@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 
 import Video from 'react-native-video';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {
   useFocusEffect,
@@ -29,7 +30,7 @@ const {
 
 const BACKEND_URL = 'http://localhost:5000';
 
-const ENABLE_VIDEO = false;
+const ENABLE_VIDEO = true;
 
 const getOptimizedVideoUrl = (videoUrl: string): string => {
   return videoUrl.replace(
@@ -58,6 +59,11 @@ type ReelsResponse = {
 };
 
 const ForYou = () => {
+
+  const insets = useSafeAreaInsets();
+  const bottomSpace = 64 + Math.max(insets.bottom, 10);
+  const reelHeight = SCREEN_HEIGHT - bottomSpace;
+
   const route = useRoute<any>();
 
   const selectedReelId =
@@ -81,6 +87,11 @@ const ForYou = () => {
 
   const [error, setError] =
     useState('');
+
+  // Store each reel's orientation after its video metadata loads.
+  const [videoOrientations, setVideoOrientations] = useState<
+    Record<string, 'portrait' | 'landscape'>
+  >({});
 
   const viewabilityConfig = useRef({
     itemVisiblePercentThreshold: 50,
@@ -261,7 +272,7 @@ const ForYou = () => {
   );
 
     return (
-      <View style={styles.reel}>
+      <View style={[styles.reel, { height: reelHeight }]}>
 
         {/* Only mount active video */}
         {isActive &&  ENABLE_VIDEO && (
@@ -270,15 +281,35 @@ const ForYou = () => {
                uri: getOptimizedVideoUrl(item.videoUrl),
             }}
             style={styles.video}
-            resizeMode="cover"
+            resizeMode={
+              videoOrientations[item._id] === 'landscape'
+                ? 'contain'
+                : 'cover'
+            }
             repeat={true}
             paused={!isPlaying}
-            muted={true}
+            muted={false}
             useTextureView={true}
-            onLoad={() => {
+            onLoad={data => {
+              const {width, height} = data.naturalSize;
+
+              const orientation =
+                width > height ? 'landscape' : 'portrait';
+
+              setVideoOrientations(previous => ({
+                ...previous,
+                [item._id]: orientation,
+              }));
+
               console.log(
                 'VIDEO LOADED:',
                 item._id,
+                'DIMENSIONS:',
+                width,
+                'x',
+                height,
+                'ORIENTATION:',
+                orientation,
               );
             }}
             onError={videoError => {
@@ -504,10 +535,8 @@ const ForYou = () => {
         removeClippedSubviews={false}
 
         getItemLayout={(_, index) => ({
-          length: SCREEN_HEIGHT,
-          offset:
-            SCREEN_HEIGHT * index,
-          index,
+          length: reelHeight,
+          offset:reelHeight * index,index
         })}
 
         onScrollToIndexFailed={info => {
@@ -568,6 +597,7 @@ const styles = StyleSheet.create({
 
   video: {
     position: 'absolute',
+    backgroundColor: '#000',
     top: 0,
     left: 0,
     right: 0,
@@ -610,6 +640,7 @@ const styles = StyleSheet.create({
     right: 15,
     bottom: 150,
     alignItems: 'center',
+    zIndex: 20,
   },
 
   actionButton: {

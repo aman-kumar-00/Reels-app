@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   Image,
   TouchableOpacity,
   ActivityIndicator,
+  ScrollView,
 } from 'react-native';
 import {
   useFocusEffect,
@@ -58,8 +59,11 @@ const formatViews = (views: number) => {
 
 const Home = () => {
   const navigation = useNavigation<any>();
+  const reelsListRef = useRef<FlatList<Reel>>(null);
 
   const [reels, setReels] = useState<Reel[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState('Drama');
+  const [selectedFilter, setSelectedFilter] = useState('Popular');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -99,12 +103,24 @@ const Home = () => {
     }
   };
 
-  // Refresh whenever Home tab is opened
+  // Refresh whenever Home tab is opened and return the grid to the top.
   useFocusEffect(
     useCallback(() => {
+      reelsListRef.current?.scrollToOffset({
+        offset: 0,
+        animated: false,
+      });
       fetchReels();
     }, []),
   );
+
+  // Keep the reel grid aligned at the top when a tab/filter is selected.
+  const resetGridPosition = () => {
+    reelsListRef.current?.scrollToOffset({
+      offset: 0,
+      animated: false,
+    });
+  };
 
   // Open selected reel inside For You
   const openReel = (reelId: string) => {
@@ -145,12 +161,7 @@ const Home = () => {
             </Text>
           </View>
 
-          {/* Dubbed badge */}
-          <View style={styles.dubbedBadge}>
-            <Text style={styles.dubbedText}>
-              Dubbed
-            </Text>
-          </View>
+          
 
           {/* Views */}
           <View style={styles.viewsContainer}>
@@ -167,22 +178,7 @@ const Home = () => {
           {item.title}
         </Text>
 
-        {/* Description / Tag */}
-        {item.description ? (
-          <View style={styles.tag}>
-            <Text
-              style={styles.tagText}
-              numberOfLines={1}>
-              {item.description}
-            </Text>
-          </View>
-        ) : (
-          <View style={styles.tag}>
-            <Text style={styles.tagText}>
-              Drama
-            </Text>
-          </View>
-        )}
+        
       </TouchableOpacity>
     );
   };
@@ -224,45 +220,111 @@ const Home = () => {
     <View style={styles.container}>
 
       {/* Category */}
-      <View style={styles.categoryRow}>
-        <Text style={styles.activeCategory}>
-          Drama
-        </Text>
+     <View style={styles.categoryRow}>
+  <TouchableOpacity
+    onPress={() => {
+      resetGridPosition();
+      setSelectedCategory('Drama');
+    }}>
+    <Text
+      style={
+        selectedCategory === 'Drama'
+          ? styles.activeCategory
+          : styles.category
+      }>
+      Drama
+    </Text>
+  </TouchableOpacity>
 
-        <Text style={styles.category}>
-          Anime
-        </Text>
-      </View>
+  <TouchableOpacity
+    onPress={() => {
+      resetGridPosition();
+      setSelectedCategory('Anime');
+    }}>
+    <Text
+      style={
+        selectedCategory === 'Anime'
+          ? styles.activeCategory
+          : styles.category
+      }>
+      Anime
+    </Text>
+  </TouchableOpacity>
+</View>
 
       {/* Filters */}
-      <View style={styles.filterRow}>
-        <View style={styles.activeFilter}>
-          <Text style={styles.activeFilterText}>
-            Popular
-          </Text>
-        </View>
+<ScrollView
+  horizontal
+  style={{ flexGrow: 0, flexShrink: 0 }}
+  showsHorizontalScrollIndicator={false}
+  contentContainerStyle={styles.filterRow}>
 
-        <View style={styles.filter}>
-          <Text style={styles.filterText}>
-            New
-          </Text>
-        </View>
+  <TouchableOpacity
+    onPress={() => {
+      resetGridPosition();
+      setSelectedFilter('Popular');
+    }}
+    style={
+      selectedFilter === 'Popular'
+        ? styles.activeFilter
+        : styles.filter
+    }>
+    <Text
+      style={
+        selectedFilter === 'Popular'
+          ? styles.activeFilterText
+          : styles.filterText
+      }>
+      Popular
+    </Text>
+  </TouchableOpacity>
 
-        <View style={styles.filter}>
-          <Text style={styles.filterText}>
-            Coming Soon
-          </Text>
-        </View>
+  <TouchableOpacity
+    onPress={() => {
+      resetGridPosition();
+      setSelectedFilter('New');
+    }}
+    style={
+      selectedFilter === 'New'
+        ? styles.activeFilter
+        : styles.filter
+    }>
+    <Text
+      style={
+        selectedFilter === 'New'
+          ? styles.activeFilterText
+          : styles.filterText
+      }>
+      New
+    </Text>
+  </TouchableOpacity>
 
-        <View style={styles.filter}>
-          <Text style={styles.filterText}>
-            Dubbed
-          </Text>
-        </View>
-      </View>
+   <TouchableOpacity
+    onPress={() => {
+      resetGridPosition();
+      setSelectedFilter('Most Liked');
+    }}
+    style={
+      selectedFilter === 'Most Liked'
+        ? styles.activeFilter
+        : styles.filter
+    }>
+    <Text
+      style={
+        selectedFilter === 'Most Liked'
+          ? styles.activeFilterText
+          : styles.filterText
+      }>
+      Most Liked
+    </Text>
+  </TouchableOpacity>
+
+</ScrollView>
 
       {/* Reel Grid */}
       <FlatList
+        ref={reelsListRef}
+        style={{ flex: 1 }}
         data={reels}
         keyExtractor={item => item._id}
         renderItem={renderReel}
@@ -318,6 +380,7 @@ const styles = StyleSheet.create({
 
   filterRow: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
     paddingHorizontal: 20,
     marginBottom: 15,
     gap: 10,
@@ -397,22 +460,7 @@ const styles = StyleSheet.create({
     marginLeft: 3,
   },
 
-  dubbedBadge: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    backgroundColor: '#ff3b30',
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderBottomLeftRadius: 5,
-  },
-
-  dubbedText: {
-    color: '#ffffff',
-    fontSize: 14,
-    fontWeight: '500',
-  },
-
+ 
   viewsContainer: {
     position: 'absolute',
     right: 7,
@@ -437,20 +485,7 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
 
-  tag: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#4a474a',
-    borderRadius: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    marginHorizontal: 10,
-    marginVertical: 8,
-  },
-
-  tagText: {
-    color: '#dddddd',
-    fontSize: 12,
-  },
+ 
 
   center: {
     flex: 1,

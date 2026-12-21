@@ -21,6 +21,7 @@ import ForYou from '../screens/ForYou';
 import Home from '../screens/Home';
 import MyList from '../screens/MyList';
 import Profile from '../screens/Profile';
+import Create from '../screens/Create';
 
 const Tab = createBottomTabNavigator();
 
@@ -28,26 +29,15 @@ function CustomTabBar(props: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
 
   const bottom = Math.max(insets.bottom, 10);
-
   return (
-    <View
-      pointerEvents="box-none"
-      style={StyleSheet.absoluteFill}>
-
-      <View
-        style={[
-          styles.barWrap,
-          {
-            bottom,
-          },
-        ]}>
-
-        <BottomTabBar {...props} />
-
-      </View>
-
-    </View>
-  );
+  <View
+    style={{
+      backgroundColor: '#000',
+      paddingBottom: bottom,
+    }}>
+    <BottomTabBar {...props} />
+  </View>
+);
 }
 
 export default function BottomTabNavigator() {
@@ -76,8 +66,8 @@ export default function BottomTabNavigator() {
     icon = require('../assets/home.png');
   }
 
-  if (route.name === 'MyList') {
-    icon = require('../assets/save-instagram.png');
+  if (route.name === 'Create') {
+    icon = require('../assets/add.png');
   }
 
   if (route.name === 'Profile') {
@@ -116,10 +106,10 @@ export default function BottomTabNavigator() {
       />
 
       <Tab.Screen
-        name="MyList"
-        component={MyList}
+        name="Create"
+        component={Create}
         options={{
-          title: 'My List',
+          title: 'Create',
         }}
       />
 
@@ -136,12 +126,7 @@ export default function BottomTabNavigator() {
 }
 
 const styles = StyleSheet.create({
-  barWrap: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-  },
-
+  
   tabBar: {
     backgroundColor: '#000',
     borderTopWidth: 0,

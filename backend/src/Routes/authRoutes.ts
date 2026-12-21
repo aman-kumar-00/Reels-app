@@ -1,3 +1,4 @@
+import {OAuth2Client} from 'google-auth-library';
 import { Router, Request, Response } from 'express';
 import bcrypt from 'bcrypt';
 import jwt, { SignOptions } from 'jsonwebtoken';
@@ -152,6 +153,124 @@ router.post('/login', async (req: Request, res: Response) => {
     });
   }
 });
+
+
+
+// GOOGLE LOGIN
+router.post('/google', async (req: Request, res: Response) => {
+  try {
+    const {idToken} = req.body;
+
+    if (!idToken) {
+      res.status(400).json({
+        success: false,
+        message: 'Google ID token is required',
+      });
+      return;
+    }
+
+    const webClientId = process.env.GOOGLE_WEB_CLIENT_ID;
+
+    if (!webClientId) {
+      console.error('GOOGLE_WEB_CLIENT_ID is missing');
+
+      res.status(500).json({
+        success: false,
+        message: 'Google authentication is not configured',
+      });
+      return;
+    }
+
+    // 1. Verify Google ID token
+    const googleClient = new OAuth2Client();
+
+    const ticket = await googleClient.verifyIdToken({
+      idToken,
+      audience: webClientId,
+    });
+
+    const payload = ticket.getPayload();
+
+    if (
+      !payload ||
+      !payload.sub ||
+      !payload.email ||
+      payload.email_verified !== true
+    ) {
+      res.status(401).json({
+        success: false,
+        message: 'Invalid Google account or unverified email',
+      });
+      return;
+    }
+
+    const googleId = payload.sub;
+    const email = payload.email.toLowerCase();
+    const name = payload.name || email.split('@')[0];
+
+    // 2. Find existing user by Google ID first
+    let user = await User.findOne({googleId});
+
+    // 3. If not found, check whether email already exists
+    if (!user) {
+      user = await User.findOne({email});
+
+      if (user) {
+        // Link the verified Google account to the existing user
+        user.googleId = googleId;
+        await user.save();
+      } else {
+        // 4. Create a new Google user
+        const reelsAppId = Math.floor(
+          10000000000 + Math.random() * 90000000000,
+        );
+
+        user = await User.create({
+          name,
+          email,
+          googleId,
+          reelsAppId,
+        });
+      }
+    }
+
+    // 5. Generate your existing JWT
+    const tokenOptions: SignOptions = {
+      expiresIn: process.env.JWT_EXPIRES_IN as SignOptions['expiresIn'],
+    };
+
+    const token = jwt.sign(
+      {
+        userId: user._id.toString(),
+      },
+      process.env.JWT_SECRET as string,
+      tokenOptions,
+    );
+
+    // 6. Return the same response structure as normal login
+    res.status(200).json({
+      success: true,
+      message: 'Google login successful',
+      data: {
+        token,
+        user: {
+          id: user._id,
+          name: user.name,
+          email: user.email,
+          reelsAppId: user.reelsAppId,
+        },
+      },
+    });
+  } catch (error) {
+    console.error('Google login error:', error);
+
+    res.status(401).json({
+      success: false,
+      message: 'Google authentication failed',
+    });
+  }
+});
+
 
 // GET CURRENT USER
 router.get('/me', authMiddleware, async (req: Request, res: Response) => {

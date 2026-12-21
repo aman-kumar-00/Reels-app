@@ -4,6 +4,7 @@ export interface IUser extends Document {
   name: string;
   email: string;
   passwordHash: string;
+   googleId?: string;
   reelsAppId: number;
   createdAt: Date;
 }
@@ -26,7 +27,13 @@ const userSchema = new Schema<IUser>(
 
     passwordHash: {
       type: String,
-      required: true,
+      required: false,
+    },
+
+    googleId: {
+      type: String,
+      unique: true,
+      sparse: true, // Allows multiple documents to have null values for googleId
     },
 
     reelsAppId: {
