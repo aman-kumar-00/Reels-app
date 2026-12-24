@@ -14,7 +14,7 @@ import {
   View,
   ListViewToken,
 } from 'react-native';
-
+import {useAuth} from '../context/AuthContext';
 import Video from 'react-native-video';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
@@ -58,6 +58,19 @@ type ReelsResponse = {
   message?: string;
 };
 
+type LikeStatusResponse = {
+  success: boolean;
+  liked: boolean;
+  message?: string;
+};
+
+type LikeResponse = {
+  success: boolean;
+  liked: boolean;
+  likes: number;
+  message?: string;
+};
+
 const ForYou = () => {
 
   const insets = useSafeAreaInsets();
@@ -87,6 +100,19 @@ const ForYou = () => {
 
   const [error, setError] =
     useState('');
+
+  // like 
+
+  const {token} = useAuth();
+
+const [likedReels, setLikedReels] = useState<
+  Record<string, boolean>
+>({});
+
+const [likingReels, setLikingReels] = useState<
+  Record<string, boolean>
+>({});
+
 
   // Store each reel's orientation after its video metadata loads.
   const [videoOrientations, setVideoOrientations] = useState<
@@ -139,6 +165,8 @@ const ForYou = () => {
 
           setReels(result.data || []);
 
+          await fetchLikeStatuses(result.data || []);
+
           // If we opened For You normally,
           // start from the first reel.
           if (!selectedReelId) {
@@ -162,7 +190,7 @@ const ForYou = () => {
       };
 
       fetchReels();
-    }, [selectedReelId]),
+    }, [selectedReelId, token]),
   );
 
   // ==========================================
@@ -246,6 +274,107 @@ const ForYou = () => {
       }
     },
   ).current;
+
+//==========================================
+//USER  LIKE STATUS
+//==========================================
+
+
+const fetchLikeStatuses = async (reelList: Reel[]) => {
+  if (!token) {
+    setLikedReels({});
+    return;
+  }
+
+  try {
+    const results = await Promise.all(
+      reelList.map(async reel => {
+        const response = await fetch(
+          `${BACKEND_URL}/api/reels/${reel._id}/like`,
+          {
+            method: 'GET',
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          throw new Error('Failed to fetch like status');
+        }
+
+        const result =
+          (await response.json()) as LikeStatusResponse;
+
+        return [reel._id, result.liked] as const;
+      }),
+    );
+
+    setLikedReels(
+      Object.fromEntries(results),
+    );
+  } catch (error) {
+    console.error('FETCH LIKE STATUS ERROR:', error);
+  }
+};
+
+//==========================================
+//LIKE / UNLIKE REEL
+//==========================================
+
+const handleLike = async (reelId: string) => {
+  if (!token || likingReels[reelId]) {
+    return;
+  }
+
+  try {
+    setLikingReels(previous => ({
+      ...previous,
+      [reelId]: true,
+    }));
+
+    const response = await fetch(
+      `${BACKEND_URL}/api/reels/${reelId}/like`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      },
+    );
+
+    const result =
+      (await response.json()) as LikeResponse;
+
+    if (!response.ok || !result.success) {
+      throw new Error(
+        result.message || 'Failed to update like',
+      );
+    }
+
+    setLikedReels(previous => ({
+      ...previous,
+      [reelId]: result.liked,
+    }));
+
+    setReels(previous =>
+      previous.map(reel =>
+        reel._id === reelId
+          ? {...reel, likes: result.likes}
+          : reel,
+      ),
+    );
+  } catch (error) {
+    console.error('LIKE ERROR:', error);
+  } finally {
+    setLikingReels(previous => ({
+      ...previous,
+      [reelId]: false,
+    }));
+  }
+};
+
+
 
   // ==========================================
   // RENDER REEL
@@ -375,17 +504,23 @@ const ForYou = () => {
         <View style={styles.actions}>
 
           <TouchableOpacity
-            style={styles.actionButton}>
-            <Text style={styles.action}>
-              ♡
-            </Text>
+  style={styles.actionButton}
+  onPress={() => handleLike(item._id)}
+  disabled={!!likingReels[item._id]}
+>
+  <Text
+    style={[
+      styles.action,
+      likedReels[item._id] && styles.likedAction,
+    ]}
+  >
+    {likedReels[item._id] ? '♥' : '♡'}
+  </Text>
 
-            <Text
-              style={styles.actionText}>
-              {item.likes}
-            </Text>
-          </TouchableOpacity>
-
+  <Text style={styles.actionText}>
+    {item.likes}
+  </Text>
+</TouchableOpacity>
           <TouchableOpacity
             style={styles.actionButton}>
             <Text style={styles.action}>
@@ -651,6 +786,10 @@ const styles = StyleSheet.create({
   action: {
     fontSize: 32,
     color: '#fff',
+  },
+
+  likedAction: {
+    color: '#FF3040',
   },
 
   actionText: {

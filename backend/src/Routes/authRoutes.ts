@@ -82,7 +82,10 @@ router.post('/register', async (req: Request, res: Response) => {
 // LOGIN
 router.post('/login', async (req: Request, res: Response) => {
   try {
-    const { email, password } = req.body;
+    console.log('LOGIN BODY:', req.body);
+    console.log('CONTENT TYPE:', req.headers['content-type']);
+
+    const { email, password } = req.body ?? {};
 
     // 1. Check required fields
     if (!email || !password) {
