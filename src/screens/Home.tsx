@@ -40,7 +40,7 @@ const getThumbnailUrl = (videoUrl: string) => {
   return videoUrl
     .replace(
       '/video/upload/',
-      '/video/upload/so_0,w_600,h_850,c_fill/',
+      '/video/upload/so_0,f_jpg,w_600,h_850,c_fill/',
     )
     .replace(/\.[^/.]+$/, '.jpg');
 };
@@ -137,6 +137,10 @@ const Home = () => {
     const thumbnailUrl = getThumbnailUrl(
       item.videoUrl,
     );
+
+// Debugging logs for thumbnail and video URLs
+    console.log('VIDEO URL:', item.videoUrl);
+console.log('THUMBNAIL URL:', thumbnailUrl);
 
     return (
       <TouchableOpacity

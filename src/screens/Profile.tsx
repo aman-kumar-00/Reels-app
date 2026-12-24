@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useCallback,useState} from 'react';
 import {
   Alert,
   Image,
@@ -7,14 +7,122 @@ import {
   Text,
   TouchableOpacity,
   View,
+  ActivityIndicator,
 } from 'react-native';
+
+import {useFocusEffect} from '@react-navigation/native';
 
 import {useAuth} from '../context/AuthContext';
 
+type LikedReel = {
+  _id: string;
+  title: string;
+  videoUrl: string;
+  description?: string;
+  likes: number;
+  views: number;
+};
+
+type LikedReelsResponse = {
+  success: boolean;
+  count: number;
+  data: LikedReel[];
+  message?: string;
+};
+
+const BACKEND_URL = 'http://localhost:5000';
+
+
+
+const getReelThumbnail = (videoUrl: string) => {
+  return videoUrl
+    .replace(
+      '/video/upload/',
+      '/video/upload/so_0,f_jpg,w_360,c_fill/',
+    )
+    .replace(/\.(mp4|mov|webm|mkv)(\?.*)?$/i, '.jpg$2');
+};
+
 const Profile = ({navigation}: any) => {
-  const {user, logout} = useAuth();
+  const {user,token, logout} = useAuth();
 
   const [selectedTab, setSelectedTab] = useState('History');
+
+
+const [likedReels, setLikedReels] = useState<LikedReel[]>([]);
+const [likedReelsLoading, setLikedReelsLoading] = useState(false);
+const [likedReelsError, setLikedReelsError] = useState('');
+
+useFocusEffect(
+  useCallback(() => {
+    if (selectedTab !== 'Like') {
+      return;
+    }
+
+    if (!user || !token) {
+      setLikedReels([]);
+      setLikedReelsError('');
+      setLikedReelsLoading(false);
+      return;
+    }
+
+    let isActive = true;
+
+    const fetchLikedReels = async () => {
+      try {
+        setLikedReelsLoading(true);
+        setLikedReelsError('');
+
+        const response = await fetch(
+          `${BACKEND_URL}/api/reels/liked`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          },
+        );
+
+        const result =
+          (await response.json()) as LikedReelsResponse;
+
+        if (!response.ok || !result.success) {
+          throw new Error(
+            result.message || 'Failed to load liked reels',
+          );
+        }
+
+        if (isActive) {
+          setLikedReels(result.data || []);
+        }
+      } catch (error) {
+        console.error('FETCH LIKED REELS ERROR:', error);
+
+        if (isActive) {
+          setLikedReelsError(
+            error instanceof Error
+              ? error.message
+              : 'Failed to load liked reels',
+          );
+        }
+      } finally {
+        if (isActive) {
+          setLikedReelsLoading(false);
+        }
+      }
+    };
+
+    fetchLikedReels();
+
+    return () => {
+      isActive = false;
+    };
+  }, [selectedTab, user, token]),
+);
+
+const openLikedReel = (reelId: string) => {
+  navigation.navigate('ForYou', {reelId});
+};
+
 
   const tabs = [
     'History',
@@ -250,16 +358,60 @@ const Profile = ({navigation}: any) => {
         )}
 
         {selectedTab === 'Like' && (
-          <View style={styles.emptyContainer}>
-            <Text style={styles.emptyIcon}>
-              ♡
-            </Text>
+  <View style={styles.likedReelsContainer}>
 
-            <Text style={styles.emptyText}>
-              No liked reels yet
-            </Text>
-          </View>
-        )}
+    {likedReelsLoading ? (
+      <View style={styles.emptyContainer}>
+        <ActivityIndicator size="large" color="#fff" />
+        <Text style={styles.emptyText}>
+          Loading liked reels...
+        </Text>
+      </View>
+    ) : likedReelsError ? (
+      <View style={styles.emptyContainer}>
+        <Text style={styles.emptyText}>
+          {likedReelsError}
+        </Text>
+      </View>
+    ) : likedReels.length === 0 ? (
+      <View style={styles.emptyContainer}>
+        <Text style={styles.emptyIcon}>♡</Text>
+        <Text style={styles.emptyText}>
+          No liked reels yet
+        </Text>
+      </View>
+    ) : (
+      <ScrollView showsVerticalScrollIndicator={false}>
+        <View style={styles.likedReelsGrid}>
+          {likedReels.map(reel => (
+            <TouchableOpacity
+              key={reel._id}
+              style={styles.likedReelCard}
+              activeOpacity={0.8}
+              onPress={() => openLikedReel(reel._id)}>
+
+              <Image
+                source={{
+                  uri: getReelThumbnail(reel.videoUrl),
+                }}
+                style={styles.likedReelThumbnail}
+                resizeMode="cover"
+              />
+
+              <View style={styles.likedReelOverlay}>
+                <Text style={styles.likedReelLikes}>
+                  ♥ {reel.likes}
+                </Text>
+              </View>
+
+            </TouchableOpacity>
+          ))}
+        </View>
+      </ScrollView>
+    )}
+
+  </View>
+)}
 
         {selectedTab === 'Reminder' && (
           <View style={styles.emptyContainer}>
@@ -566,4 +718,47 @@ const styles = StyleSheet.create({
     color: '#aaa',
     fontSize: 22,
   },
+
+  /* ================= LIKED REELS ================= */
+
+  likedReelsContainer: {
+    flex: 1,
+  },
+
+  likedReelsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingHorizontal: 2,
+  },
+
+  likedReelCard: {
+    width: '33.333%',
+    aspectRatio: 0.68,
+    padding: 2,
+  },
+
+  likedReelThumbnail: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 5,
+    backgroundColor: '#333',
+  },
+
+  likedReelOverlay: {
+    position: 'absolute',
+    bottom: 8,
+    left: 8,
+    right: 8,
+  },
+
+  likedReelLikes: {
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: '600',
+    textShadowColor: '#000',
+    textShadowRadius: 4,
+  },
+
+
+
 });

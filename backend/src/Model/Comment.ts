@@ -1,4 +1,3 @@
-
 import mongoose, {Document, Schema} from 'mongoose';
 
 export interface IComment extends Document {
@@ -16,13 +15,11 @@ const commentSchema = new Schema<IComment>(
       ref: 'User',
       required: true,
     },
-
     reelId: {
       type: Schema.Types.ObjectId,
       ref: 'Reel',
       required: true,
     },
-
     text: {
       type: String,
       required: true,
@@ -30,14 +27,10 @@ const commentSchema = new Schema<IComment>(
       maxlength: 1000,
     },
   },
-  {
-    timestamps: true,
-  },
+  {timestamps: true},
 );
 
-const Comment = mongoose.model<IComment>(
-  'Comment',
-  commentSchema,
-);
+commentSchema.index({reelId: 1, createdAt: -1});
 
+const Comment = mongoose.model<IComment>('Comment', commentSchema);
 export default Comment;

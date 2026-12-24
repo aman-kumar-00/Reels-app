@@ -13,10 +13,15 @@ import {
   TouchableOpacity,
   View,
   ListViewToken,
+  Modal,
+  TextInput,
+  KeyboardAvoidingView,
+  Platform,
+  ActivityIndicator,
 } from 'react-native';
-import {useAuth} from '../context/AuthContext';
+import { useAuth } from '../context/AuthContext';
 import Video from 'react-native-video';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   useFocusEffect,
@@ -46,6 +51,7 @@ type Reel = {
   publicId: string;
   description?: string;
   likes: number;
+  commentsCount?: number;
   views: number;
   createdAt: string;
   updatedAt: string;
@@ -68,6 +74,37 @@ type LikeResponse = {
   success: boolean;
   liked: boolean;
   likes: number;
+  message?: string;
+};
+
+type CommentItem = {
+  _id: string;
+  text: string;
+  createdAt: string;
+  userId: {
+    _id: string;
+    name: string;
+    reelsAppId?: number;
+  };
+};
+
+type CommentsResponse = {
+  success: boolean;
+  count: number;
+  data: CommentItem[];
+  message?: string;
+};
+
+type CreateCommentResponse = {
+  success: boolean;
+  data: CommentItem;
+  commentsCount: number;
+  message?: string;
+};
+
+type DeleteCommentResponse = {
+  success: boolean;
+  commentsCount: number;
   message?: string;
 };
 
@@ -103,15 +140,25 @@ const ForYou = () => {
 
   // like 
 
-  const {token} = useAuth();
+  const { token, user } = useAuth();
 
-const [likedReels, setLikedReels] = useState<
-  Record<string, boolean>
->({});
+  const [likedReels, setLikedReels] = useState<
+    Record<string, boolean>
+  >({});
 
-const [likingReels, setLikingReels] = useState<
-  Record<string, boolean>
->({});
+  const [likingReels, setLikingReels] = useState<
+    Record<string, boolean>
+  >({});
+
+  // Comments panel state
+  const [commentsVisible, setCommentsVisible] = useState(false);
+  const [selectedCommentReel, setSelectedCommentReel] = useState<Reel | null>(null);
+  const [comments, setComments] = useState<CommentItem[]>([]);
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [commentText, setCommentText] = useState('');
+  const [commentSubmitting, setCommentSubmitting] = useState(false);
+  const [deletingCommentId, setDeletingCommentId] = useState<string | null>(null);
+  const [commentsError, setCommentsError] = useState('');
 
 
   // Store each reel's orientation after its video metadata loads.
@@ -159,7 +206,7 @@ const [likingReels, setLikingReels] = useState<
           if (!result.success) {
             throw new Error(
               result.message ||
-                'Failed to fetch reels',
+              'Failed to fetch reels',
             );
           }
 
@@ -275,106 +322,257 @@ const [likingReels, setLikingReels] = useState<
     },
   ).current;
 
-//==========================================
-//USER  LIKE STATUS
-//==========================================
+  //==========================================
+  //USER  LIKE STATUS
+  //==========================================
 
 
-const fetchLikeStatuses = async (reelList: Reel[]) => {
-  if (!token) {
-    setLikedReels({});
-    return;
-  }
-
-  try {
-    const results = await Promise.all(
-      reelList.map(async reel => {
-        const response = await fetch(
-          `${BACKEND_URL}/api/reels/${reel._id}/like`,
-          {
-            method: 'GET',
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          },
-        );
-
-        if (!response.ok) {
-          throw new Error('Failed to fetch like status');
-        }
-
-        const result =
-          (await response.json()) as LikeStatusResponse;
-
-        return [reel._id, result.liked] as const;
-      }),
-    );
-
-    setLikedReels(
-      Object.fromEntries(results),
-    );
-  } catch (error) {
-    console.error('FETCH LIKE STATUS ERROR:', error);
-  }
-};
-
-//==========================================
-//LIKE / UNLIKE REEL
-//==========================================
-
-const handleLike = async (reelId: string) => {
-  if (!token || likingReels[reelId]) {
-    return;
-  }
-
-  try {
-    setLikingReels(previous => ({
-      ...previous,
-      [reelId]: true,
-    }));
-
-    const response = await fetch(
-      `${BACKEND_URL}/api/reels/${reelId}/like`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      },
-    );
-
-    const result =
-      (await response.json()) as LikeResponse;
-
-    if (!response.ok || !result.success) {
-      throw new Error(
-        result.message || 'Failed to update like',
-      );
+  const fetchLikeStatuses = async (reelList: Reel[]) => {
+    if (!token) {
+      setLikedReels({});
+      return;
     }
 
-    setLikedReels(previous => ({
-      ...previous,
-      [reelId]: result.liked,
-    }));
+    try {
+      const results = await Promise.all(
+        reelList.map(async reel => {
+          const response = await fetch(
+            `${BACKEND_URL}/api/reels/${reel._id}/like`,
+            {
+              method: 'GET',
+              headers: {
+                Authorization: `Bearer ${token}`,
+              },
+            },
+          );
 
-    setReels(previous =>
-      previous.map(reel =>
-        reel._id === reelId
-          ? {...reel, likes: result.likes}
-          : reel,
-      ),
-    );
-  } catch (error) {
-    console.error('LIKE ERROR:', error);
-  } finally {
-    setLikingReels(previous => ({
-      ...previous,
-      [reelId]: false,
-    }));
-  }
-};
+          if (!response.ok) {
+            throw new Error('Failed to fetch like status');
+          }
+
+          const result =
+            (await response.json()) as LikeStatusResponse;
+
+          return [reel._id, result.liked] as const;
+        }),
+      );
+
+      setLikedReels(
+        Object.fromEntries(results),
+      );
+    } catch (error) {
+      console.error('FETCH LIKE STATUS ERROR:', error);
+    }
+  };
+
+  //==========================================
+  //LIKE / UNLIKE REEL
+  //==========================================
+
+  const handleLike = async (reelId: string) => {
+    if (!token || likingReels[reelId]) {
+      return;
+    }
+
+    try {
+      setLikingReels(previous => ({
+        ...previous,
+        [reelId]: true,
+      }));
+
+      const response = await fetch(
+        `${BACKEND_URL}/api/reels/${reelId}/like`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      const result =
+        (await response.json()) as LikeResponse;
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || 'Failed to update like',
+        );
+      }
+
+      setLikedReels(previous => ({
+        ...previous,
+        [reelId]: result.liked,
+      }));
+
+      setReels(previous =>
+        previous.map(reel =>
+          reel._id === reelId
+            ? { ...reel, likes: result.likes }
+            : reel,
+        ),
+      );
+    } catch (error) {
+      console.error('LIKE ERROR:', error);
+    } finally {
+      setLikingReels(previous => ({
+        ...previous,
+        [reelId]: false,
+      }));
+    }
+  };
 
 
+
+  // ==========================================
+  // COMMENTS
+  // ==========================================
+
+  const openComments = async (reel: Reel) => {
+    setSelectedCommentReel(reel);
+    setCommentsVisible(true);
+    setIsPlaying(false);
+    setComments([]);
+    setCommentText('');
+    setCommentsError('');
+    setCommentsLoading(true);
+
+    try {
+      const response = await fetch(
+        `${BACKEND_URL}/api/reels/${reel._id}/comments`,
+      );
+      const result = (await response.json()) as CommentsResponse;
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Failed to load comments');
+      }
+
+      setComments(result.data || []);
+      setReels(previous =>
+        previous.map(item =>
+          item._id === reel._id
+            ? { ...item, commentsCount: result.count }
+            : item,
+        ),
+      );
+      setSelectedCommentReel(previous =>
+        previous && previous._id === reel._id
+          ? { ...previous, commentsCount: result.count }
+          : previous,
+      );
+    } catch (err) {
+      console.error('FETCH COMMENTS ERROR:', err);
+      setCommentsError(err instanceof Error ? err.message : 'Failed to load comments');
+    } finally {
+      setCommentsLoading(false);
+    }
+  };
+
+  const closeComments = () => {
+    setCommentsVisible(false);
+    setSelectedCommentReel(null);
+    setIsPlaying(true);
+  };
+
+  const submitComment = async () => {
+    const text = commentText.trim();
+    if (!selectedCommentReel || !token || !text || commentSubmitting) {
+      return;
+    }
+
+    try {
+      setCommentSubmitting(true);
+      setCommentsError('');
+
+      const response = await fetch(
+        `${BACKEND_URL}/api/reels/${selectedCommentReel._id}/comments`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ text }),
+        },
+      );
+
+      const result = (await response.json()) as CreateCommentResponse;
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Failed to post comment');
+      }
+
+      setComments(previous => [result.data, ...previous]);
+      setReels(previous =>
+        previous.map(reel =>
+          reel._id === selectedCommentReel._id
+            ? { ...reel, commentsCount: result.commentsCount }
+            : reel,
+        ),
+      );
+      setSelectedCommentReel(previous =>
+        previous
+          ? { ...previous, commentsCount: result.commentsCount }
+          : previous,
+      );
+      setCommentText('');
+    } catch (err) {
+      console.error('POST COMMENT ERROR:', err);
+      setCommentsError(err instanceof Error ? err.message : 'Failed to post comment');
+    } finally {
+      setCommentSubmitting(false);
+    }
+  };
+
+  const deleteComment = async (comment: CommentItem) => {
+    if (!selectedCommentReel || !token || deletingCommentId) {
+      return;
+    }
+
+    try {
+      setDeletingCommentId(comment._id);
+      setCommentsError('');
+
+      const response = await fetch(
+        `${BACKEND_URL}/api/reels/${selectedCommentReel._id}/comments/${comment._id}`,
+        {
+          method: 'DELETE',
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      const result = (await response.json()) as DeleteCommentResponse;
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Failed to delete comment');
+      }
+
+      setComments(previous =>
+        previous.filter(item => item._id !== comment._id),
+      );
+
+      setReels(previous =>
+        previous.map(reel =>
+          reel._id === selectedCommentReel._id
+            ? { ...reel, commentsCount: result.commentsCount }
+            : reel,
+        ),
+      );
+
+      setSelectedCommentReel(previous =>
+        previous
+          ? { ...previous, commentsCount: result.commentsCount }
+          : previous,
+      );
+    } catch (err) {
+      console.error('DELETE COMMENT ERROR:', err);
+      setCommentsError(
+        err instanceof Error ? err.message : 'Failed to delete comment',
+      );
+    } finally {
+      setDeletingCommentId(null);
+    }
+  };
 
   // ==========================================
   // RENDER REEL
@@ -391,23 +589,23 @@ const handleLike = async (reelId: string) => {
     const isActive =
       index === activeIndex;
 
-        const optimizedUrl = getOptimizedVideoUrl(
-    item.videoUrl,
-  );
+    const optimizedUrl = getOptimizedVideoUrl(
+      item.videoUrl,
+    );
 
-   console.log(
-    'OPTIMIZED VIDEO URL:',
-    optimizedUrl,
-  );
+    console.log(
+      'OPTIMIZED VIDEO URL:',
+      optimizedUrl,
+    );
 
     return (
       <View style={[styles.reel, { height: reelHeight }]}>
 
         {/* Only mount active video */}
-        {isActive &&  ENABLE_VIDEO && (
+        {isActive && ENABLE_VIDEO && (
           <Video
             source={{
-               uri: getOptimizedVideoUrl(item.videoUrl),
+              uri: getOptimizedVideoUrl(item.videoUrl),
             }}
             style={styles.video}
             resizeMode={
@@ -420,7 +618,7 @@ const handleLike = async (reelId: string) => {
             muted={false}
             useTextureView={true}
             onLoad={data => {
-              const {width, height} = data.naturalSize;
+              const { width, height } = data.naturalSize;
 
               const orientation =
                 width > height ? 'landscape' : 'portrait';
@@ -504,33 +702,29 @@ const handleLike = async (reelId: string) => {
         <View style={styles.actions}>
 
           <TouchableOpacity
-  style={styles.actionButton}
-  onPress={() => handleLike(item._id)}
-  disabled={!!likingReels[item._id]}
->
-  <Text
-    style={[
-      styles.action,
-      likedReels[item._id] && styles.likedAction,
-    ]}
-  >
-    {likedReels[item._id] ? '♥' : '♡'}
-  </Text>
-
-  <Text style={styles.actionText}>
-    {item.likes}
-  </Text>
-</TouchableOpacity>
-          <TouchableOpacity
-            style={styles.actionButton}>
-            <Text style={styles.action}>
-              💬
-            </Text>
-
+            style={styles.actionButton}
+            onPress={() => handleLike(item._id)}
+            disabled={!!likingReels[item._id]}
+          >
             <Text
-              style={styles.actionText}>
-              Comment
+              style={[
+                styles.action,
+                likedReels[item._id] && styles.likedAction,
+              ]}
+            >
+              {likedReels[item._id] ? '♥' : '♡'}
             </Text>
+
+            <Text style={styles.actionText}>
+              {item.likes}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.actionButton}
+            onPress={() => openComments(item)}
+          >
+            <Text style={styles.action}>💬</Text>
+            <Text style={styles.actionText}>{item.commentsCount ?? 0}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -671,7 +865,7 @@ const handleLike = async (reelId: string) => {
 
         getItemLayout={(_, index) => ({
           length: reelHeight,
-          offset:reelHeight * index,index
+          offset: reelHeight * index, index
         })}
 
         onScrollToIndexFailed={info => {
@@ -690,6 +884,112 @@ const handleLike = async (reelId: string) => {
           }, 300);
         }}
       />
+
+      <Modal
+        visible={commentsVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={closeComments}
+      >
+        <View style={styles.modalBackdrop}>
+          <KeyboardAvoidingView
+            style={[
+              styles.commentsSheet,
+              {
+                paddingBottom: Math.max(insets.bottom, 12),
+              },
+            ]}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          >
+            <View style={styles.commentsHeader}>
+              <Text style={styles.commentsTitle}>Comments</Text>
+              <TouchableOpacity onPress={closeComments} hitSlop={10}>
+                <Text style={styles.closeComments}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            {commentsLoading ? (
+              <View style={styles.commentsMessage}>
+                <ActivityIndicator size="large" color="#fff" />
+                <Text style={styles.commentsHint}>Loading comments...</Text>
+              </View>
+            ) : commentsError && comments.length === 0 ? (
+              <View style={styles.commentsMessage}>
+                <Text style={styles.commentsError}>{commentsError}</Text>
+              </View>
+            ) : comments.length === 0 ? (
+              <View style={styles.commentsMessage}>
+                <Text style={styles.commentsEmpty}>No comments yet</Text>
+                <Text style={styles.commentsHint}>Be the first to comment.</Text>
+              </View>
+            ) : (
+              <FlatList
+                data={comments}
+                keyExtractor={comment => comment._id}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={styles.commentsList}
+                renderItem={({ item: comment }) => (
+                  <View style={styles.commentRow}>
+                    <View style={styles.commentAvatar}>
+                      <Text style={styles.commentAvatarText}>
+                        {(comment.userId?.name || 'U').charAt(0).toUpperCase()}
+                      </Text>
+                    </View>
+                    <View style={styles.commentBody}>
+                      <Text style={styles.commentAuthor}>
+                        {comment.userId?.name || 'User'}
+                      </Text>
+                      <Text style={styles.commentContent}>{comment.text}</Text>
+                      {user?.id === comment.userId?._id && (
+                        <TouchableOpacity
+                          onPress={() => deleteComment(comment)}
+                          disabled={deletingCommentId === comment._id}
+                          style={styles.deleteCommentButton}
+                          hitSlop={8}
+                        >
+                          {deletingCommentId === comment._id ? (
+                            <ActivityIndicator size="small" color="#ff7777" />
+                          ) : (
+                            <Text style={styles.deleteCommentText}>Delete</Text>
+                          )}
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  </View>
+                )}
+              />
+            )}
+
+            {commentsError && comments.length > 0 && (
+              <Text style={styles.commentsErrorInline}>{commentsError}</Text>
+            )}
+
+            <View style={styles.commentComposer}>
+              <TextInput
+                value={commentText}
+                onChangeText={setCommentText}
+                placeholder={token ? 'Add a comment...' : 'Log in to comment'}
+                placeholderTextColor="#888"
+                style={styles.commentInput}
+                multiline
+                maxLength={1000}
+                editable={!!token && !commentSubmitting}
+              />
+              <TouchableOpacity
+                onPress={submitComment}
+                disabled={!token || !commentText.trim() || commentSubmitting}
+                style={[styles.postCommentButton, (!token || !commentText.trim() || commentSubmitting) && styles.postCommentDisabled]}
+              >
+                {commentSubmitting ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text style={styles.postCommentText}>Post</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
 
     </View>
   );
@@ -822,6 +1122,49 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 13,
   },
+
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    justifyContent: 'flex-end',
+  },
+  commentsSheet: {
+    height: '68%',
+    backgroundColor: '#171717',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingBottom: 12,
+  },
+  commentsHeader: {
+    height: 54,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#444',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+  },
+  commentsTitle: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  closeComments: { color: '#fff', fontSize: 20 },
+  commentsMessage: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
+  commentsHint: { color: '#aaa', marginTop: 8, fontSize: 13 },
+  commentsEmpty: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  commentsError: { color: '#ff7777', textAlign: 'center' },
+  commentsErrorInline: { color: '#ff7777', paddingHorizontal: 16, paddingBottom: 6, fontSize: 12 },
+  commentsList: { paddingHorizontal: 16, paddingVertical: 12 },
+  commentRow: { flexDirection: 'row', marginBottom: 18 },
+  commentAvatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#444', alignItems: 'center', justifyContent: 'center', marginRight: 10 },
+  commentAvatarText: { color: '#fff', fontWeight: '700' },
+  commentBody: { flex: 1 },
+  deleteCommentButton: { alignSelf: 'flex-start', marginTop: 7, paddingVertical: 2 },
+  deleteCommentText: { color: '#ff7777', fontSize: 12, fontWeight: '600' },
+  commentAuthor: { color: '#fff', fontWeight: '700', fontSize: 13, marginBottom: 4 },
+  commentContent: { color: '#eee', fontSize: 14, lineHeight: 20 },
+  commentComposer: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 12, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#444' },
+  commentInput: { flex: 1, maxHeight: 90, minHeight: 42, backgroundColor: '#292929', color: '#fff', borderRadius: 20, paddingHorizontal: 15, paddingVertical: 10, fontSize: 14 },
+  postCommentButton: { marginLeft: 10, minWidth: 52, height: 42, borderRadius: 21, backgroundColor: '#2878ff', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  postCommentDisabled: { opacity: 0.45 },
+  postCommentText: { color: '#fff', fontWeight: '700' },
 
   videoTouchArea: {
     position: 'absolute',

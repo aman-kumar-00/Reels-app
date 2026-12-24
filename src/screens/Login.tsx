@@ -95,7 +95,7 @@ export default function Login({ navigation }: any) {
 
       if (isSuccessResponse(response)) {
         const { idToken } = response.data;
-
+        
         if (!idToken) {
           throw new Error('Google did not return an ID token');
         }
