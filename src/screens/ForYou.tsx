@@ -15,8 +15,8 @@ import {
   ListViewToken,
   Modal,
   TextInput,
-  KeyboardAvoidingView,
   Platform,
+  Keyboard,
   ActivityIndicator,
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
@@ -26,6 +26,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   useFocusEffect,
   useRoute,
+  useIsFocused,
 } from '@react-navigation/native';
 
 const {
@@ -40,7 +41,7 @@ const ENABLE_VIDEO = true;
 const getOptimizedVideoUrl = (videoUrl: string): string => {
   return videoUrl.replace(
     '/video/upload/',
-    '/video/upload/q_auto,w_720,c_scale/',
+    '/video/upload/q_auto:eco,w_720,c_scale/',
   );
 };
 
@@ -115,6 +116,7 @@ const ForYou = () => {
   const reelHeight = SCREEN_HEIGHT - bottomSpace;
 
   const route = useRoute<any>();
+  const isFocused = useIsFocused();
 
   const selectedReelId =
     route.params?.reelId;
@@ -152,6 +154,9 @@ const ForYou = () => {
 
   // Comments panel state
   const [commentsVisible, setCommentsVisible] = useState(false);
+  const [commentKeyboardHeight, setCommentKeyboardHeight] = useState(0);
+  const [commentsModalHeight, setCommentsModalHeight] = useState(0);
+  const commentsModalFullHeight = useRef(0);
   const [selectedCommentReel, setSelectedCommentReel] = useState<Reel | null>(null);
   const [comments, setComments] = useState<CommentItem[]>([]);
   const [commentsLoading, setCommentsLoading] = useState(false);
@@ -159,6 +164,22 @@ const ForYou = () => {
   const [commentSubmitting, setCommentSubmitting] = useState(false);
   const [deletingCommentId, setDeletingCommentId] = useState<string | null>(null);
   const [commentsError, setCommentsError] = useState('');
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSubscription = Keyboard.addListener(showEvent, event => {
+      setCommentKeyboardHeight(event.endCoordinates.height);
+    });
+    const hideSubscription = Keyboard.addListener(hideEvent, () => {
+      setCommentKeyboardHeight(0);
+    });
+
+    return () => {
+      showSubscription.remove();
+      hideSubscription.remove();
+    };
+  }, []);
 
 
   // Store each reel's orientation after its video metadata loads.
@@ -614,7 +635,7 @@ const ForYou = () => {
                 : 'cover'
             }
             repeat={true}
-            paused={!isPlaying}
+            paused={!isPlaying || !isFocused}
             muted={false}
             useTextureView={true}
             onLoad={data => {
@@ -834,6 +855,22 @@ const ForYou = () => {
   // REELS FEED
   // ==========================================
 
+  const modalResizedForKeyboard =
+    commentKeyboardHeight > 0 &&
+    commentsModalFullHeight.current > commentsModalHeight + 30;
+  const commentKeyboardOffset =
+    commentKeyboardHeight > 0
+      ? (modalResizedForKeyboard ? 48 : commentKeyboardHeight + 48)
+      : 0;
+  const commentsAvailableHeight = Math.max(
+    0,
+    commentsModalHeight - commentKeyboardOffset,
+  );
+  const commentsKeyboardSheetHeight = Math.max(
+    0,
+    Math.min(commentsAvailableHeight * 0.88, commentsModalHeight * 0.68),
+  );
+
   return (
     <View style={styles.container}>
 
@@ -891,15 +928,33 @@ const ForYou = () => {
         animationType="slide"
         onRequestClose={closeComments}
       >
-        <View style={styles.modalBackdrop}>
-          <KeyboardAvoidingView
+        <View
+          style={styles.modalBackdrop}
+          onLayout={event => {
+            const height = event.nativeEvent.layout.height;
+            setCommentsModalHeight(height);
+            if (commentKeyboardHeight === 0) {
+              commentsModalFullHeight.current = height;
+            }
+          }}
+        >
+          <View
             style={[
               styles.commentsSheet,
               {
-                paddingBottom: Math.max(insets.bottom, 12),
+                height:
+                  commentKeyboardHeight > 0
+                    ? commentsKeyboardSheetHeight
+                    : '68%',
+                maxHeight:
+                  commentKeyboardHeight > 0
+                    ? commentsAvailableHeight
+                    : '90%',
+                marginBottom: commentKeyboardOffset,
+                paddingBottom:
+                  commentKeyboardHeight > 0 ? 12 : Math.max(insets.bottom, 12),
               },
             ]}
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           >
             <View style={styles.commentsHeader}>
               <Text style={styles.commentsTitle}>Comments</Text>
@@ -924,6 +979,7 @@ const ForYou = () => {
               </View>
             ) : (
               <FlatList
+                style={styles.commentsListViewport}
                 data={comments}
                 keyExtractor={comment => comment._id}
                 keyboardShouldPersistTaps="handled"
@@ -978,7 +1034,11 @@ const ForYou = () => {
               <TouchableOpacity
                 onPress={submitComment}
                 disabled={!token || !commentText.trim() || commentSubmitting}
-                style={[styles.postCommentButton, (!token || !commentText.trim() || commentSubmitting) && styles.postCommentDisabled]}
+                style={[
+                  styles.postCommentButton,
+                  (!token || !commentText.trim() || commentSubmitting) &&
+                  styles.postCommentDisabled,
+                ]}
               >
                 {commentSubmitting ? (
                   <ActivityIndicator size="small" color="#fff" />
@@ -987,7 +1047,7 @@ const ForYou = () => {
                 )}
               </TouchableOpacity>
             </View>
-          </KeyboardAvoidingView>
+          </View>
         </View>
       </Modal>
 
@@ -1130,10 +1190,12 @@ const styles = StyleSheet.create({
   },
   commentsSheet: {
     height: '68%',
+    maxHeight: '90%',
+    flexDirection: 'column',
     backgroundColor: '#171717',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
-    paddingBottom: 12,
+    overflow: 'hidden',
   },
   commentsHeader: {
     height: 54,
@@ -1151,6 +1213,7 @@ const styles = StyleSheet.create({
   commentsEmpty: { color: '#fff', fontSize: 16, fontWeight: '600' },
   commentsError: { color: '#ff7777', textAlign: 'center' },
   commentsErrorInline: { color: '#ff7777', paddingHorizontal: 16, paddingBottom: 6, fontSize: 12 },
+  commentsListViewport: { flex: 1 },
   commentsList: { paddingHorizontal: 16, paddingVertical: 12 },
   commentRow: { flexDirection: 'row', marginBottom: 18 },
   commentAvatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#444', alignItems: 'center', justifyContent: 'center', marginRight: 10 },
