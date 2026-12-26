@@ -67,6 +67,14 @@ const Home = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const displayedReels =
+    selectedFilter === 'Most Liked'
+      ? [...reels].sort(
+        (a, b) => (b.likes || 0) - (a.likes || 0),
+      )
+      : reels;
+
+
   const fetchReels = async () => {
     try {
       setLoading(true);
@@ -138,9 +146,14 @@ const Home = () => {
       item.videoUrl,
     );
 
-// Debugging logs for thumbnail and video URLs
+
+
+
+
+
+    // Debugging logs for thumbnail and video URLs
     console.log('VIDEO URL:', item.videoUrl);
-console.log('THUMBNAIL URL:', thumbnailUrl);
+    console.log('THUMBNAIL URL:', thumbnailUrl);
 
     return (
       <TouchableOpacity
@@ -165,7 +178,7 @@ console.log('THUMBNAIL URL:', thumbnailUrl);
             </Text>
           </View>
 
-          
+
 
           {/* Views */}
           <View style={styles.viewsContainer}>
@@ -182,10 +195,66 @@ console.log('THUMBNAIL URL:', thumbnailUrl);
           {item.title}
         </Text>
 
-        
+
       </TouchableOpacity>
     );
   };
+
+
+  // Render Most Liked reels in YouTube-style horizontal layout
+  const renderMostLikedReel = ({
+    item,
+  }: {
+    item: Reel;
+  }) => {
+    const thumbnailUrl = item.videoUrl
+      .replace(
+        '/video/upload/',
+        '/video/upload/so_0,f_jpg,w_600,h_338,c_fill/',
+      )
+      .replace(/\.[^/.]+$/, '.jpg');
+
+    return (
+      <TouchableOpacity
+        style={styles.mostLikedCard}
+        activeOpacity={0.9}
+        onPress={() => openReel(item._id)}>
+
+        {/* Landscape thumbnail */}
+        <View style={styles.mostLikedImageContainer}>
+          <Image
+            source={{ uri: thumbnailUrl }}
+            style={styles.mostLikedThumbnail}
+            resizeMode="cover"
+          />
+
+          <View
+            pointerEvents="none"
+            style={styles.playButton}>
+            <Text style={styles.playIcon}>▶</Text>
+          </View>
+        </View>
+
+        {/* Video details */}
+        <View style={styles.mostLikedDetails}>
+          <Text
+            style={styles.mostLikedTitle}
+            numberOfLines={2}>
+            {item.title}
+          </Text>
+
+          <Text style={styles.mostLikedMeta}>
+            ❤️ {formatViews(item.likes)} likes
+          </Text>
+
+          <Text style={styles.mostLikedMeta}>
+            🔥 {formatViews(item.views)} views
+          </Text>
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
 
   if (loading) {
     return (
@@ -224,117 +293,127 @@ console.log('THUMBNAIL URL:', thumbnailUrl);
     <View style={styles.container}>
 
       {/* Category */}
-     <View style={styles.categoryRow}>
-  <TouchableOpacity
-    onPress={() => {
-      resetGridPosition();
-      setSelectedCategory('Drama');
-    }}>
-    <Text
-      style={
-        selectedCategory === 'Drama'
-          ? styles.activeCategory
-          : styles.category
-      }>
-      Drama
-    </Text>
-  </TouchableOpacity>
+      <View style={styles.categoryRow}>
+        <TouchableOpacity
+          onPress={() => {
+            resetGridPosition();
+            setSelectedCategory('Drama');
+          }}>
+          <Text
+            style={
+              selectedCategory === 'Drama'
+                ? styles.activeCategory
+                : styles.category
+            }>
+            Drama
+          </Text>
+        </TouchableOpacity>
 
-  <TouchableOpacity
-    onPress={() => {
-      resetGridPosition();
-      setSelectedCategory('Anime');
-    }}>
-    <Text
-      style={
-        selectedCategory === 'Anime'
-          ? styles.activeCategory
-          : styles.category
-      }>
-      Anime
-    </Text>
-  </TouchableOpacity>
-</View>
+        <TouchableOpacity
+          onPress={() => {
+            resetGridPosition();
+            setSelectedCategory('Anime');
+          }}>
+          <Text
+            style={
+              selectedCategory === 'Anime'
+                ? styles.activeCategory
+                : styles.category
+            }>
+            Anime
+          </Text>
+        </TouchableOpacity>
+      </View>
 
       {/* Filters */}
-<ScrollView
-  horizontal
-  style={{ flexGrow: 0, flexShrink: 0 }}
-  showsHorizontalScrollIndicator={false}
-  contentContainerStyle={styles.filterRow}>
+      <ScrollView
+        horizontal
+        style={{ flexGrow: 0, flexShrink: 0 }}
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.filterRow}>
 
-  <TouchableOpacity
-    onPress={() => {
-      resetGridPosition();
-      setSelectedFilter('Popular');
-    }}
-    style={
-      selectedFilter === 'Popular'
-        ? styles.activeFilter
-        : styles.filter
-    }>
-    <Text
-      style={
-        selectedFilter === 'Popular'
-          ? styles.activeFilterText
-          : styles.filterText
-      }>
-      Popular
-    </Text>
-  </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => {
+            resetGridPosition();
+            setSelectedFilter('Popular');
+          }}
+          style={
+            selectedFilter === 'Popular'
+              ? styles.activeFilter
+              : styles.filter
+          }>
+          <Text
+            style={
+              selectedFilter === 'Popular'
+                ? styles.activeFilterText
+                : styles.filterText
+            }>
+            Popular
+          </Text>
+        </TouchableOpacity>
 
-  <TouchableOpacity
-    onPress={() => {
-      resetGridPosition();
-      setSelectedFilter('New');
-    }}
-    style={
-      selectedFilter === 'New'
-        ? styles.activeFilter
-        : styles.filter
-    }>
-    <Text
-      style={
-        selectedFilter === 'New'
-          ? styles.activeFilterText
-          : styles.filterText
-      }>
-      New
-    </Text>
-  </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => {
+            resetGridPosition();
+            setSelectedFilter('New');
+          }}
+          style={
+            selectedFilter === 'New'
+              ? styles.activeFilter
+              : styles.filter
+          }>
+          <Text
+            style={
+              selectedFilter === 'New'
+                ? styles.activeFilterText
+                : styles.filterText
+            }>
+            New
+          </Text>
+        </TouchableOpacity>
 
-   <TouchableOpacity
-    onPress={() => {
-      resetGridPosition();
-      setSelectedFilter('Most Liked');
-    }}
-    style={
-      selectedFilter === 'Most Liked'
-        ? styles.activeFilter
-        : styles.filter
-    }>
-    <Text
-      style={
-        selectedFilter === 'Most Liked'
-          ? styles.activeFilterText
-          : styles.filterText
-      }>
-      Most Liked
-    </Text>
-  </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => {
+            resetGridPosition();
+            setSelectedFilter('Most Liked');
+          }}
+          style={
+            selectedFilter === 'Most Liked'
+              ? styles.activeFilter
+              : styles.filter
+          }>
+          <Text
+            style={
+              selectedFilter === 'Most Liked'
+                ? styles.activeFilterText
+                : styles.filterText
+            }>
+            Most Liked
+          </Text>
+        </TouchableOpacity>
 
-</ScrollView>
+      </ScrollView>
 
       {/* Reel Grid */}
+
       <FlatList
         ref={reelsListRef}
+        key={selectedFilter === 'Most Liked' ? 'most-liked-list' : 'reel-grid'}
         style={{ flex: 1 }}
-        data={reels}
+        data={displayedReels}
         keyExtractor={item => item._id}
-        renderItem={renderReel}
-        numColumns={2}
+        renderItem={
+          selectedFilter === 'Most Liked'
+            ? renderMostLikedReel
+            : renderReel
+        }
+        numColumns={selectedFilter === 'Most Liked' ? 1 : 2}
         showsVerticalScrollIndicator={false}
-        columnWrapperStyle={styles.columnWrapper}
+        columnWrapperStyle={
+          selectedFilter === 'Most Liked'
+            ? undefined
+            : styles.columnWrapper
+        }
         contentContainerStyle={styles.gridContent}
         initialNumToRender={6}
         maxToRenderPerBatch={6}
@@ -347,6 +426,7 @@ console.log('THUMBNAIL URL:', thumbnailUrl);
           </View>
         }
       />
+
     </View>
   );
 };
@@ -464,7 +544,7 @@ const styles = StyleSheet.create({
     marginLeft: 3,
   },
 
- 
+
   viewsContainer: {
     position: 'absolute',
     right: 7,
@@ -489,7 +569,7 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
 
- 
+
 
   center: {
     flex: 1,
@@ -532,4 +612,49 @@ const styles = StyleSheet.create({
     color: '#888888',
     fontSize: 16,
   },
+
+
+  mostLikedCard: {
+  flexDirection: 'row',
+  width: '100%',
+  height: 150,
+  backgroundColor: '#211f22',
+  borderRadius: 12,
+  overflow: 'hidden',
+  marginBottom: 12,
+},
+
+  mostLikedImageContainer: {
+  width: '42%',
+  height: '100%',
+  position: 'relative',
+},
+
+
+  mostLikedThumbnail: {
+    width: '100%',
+    height: '100%',
+  },
+
+  mostLikedDetails: {
+    flex: 1,
+    padding: 10,
+    justifyContent: 'center',
+    gap: 6,
+  },
+
+  mostLikedTitle: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+
+  mostLikedMeta: {
+    color: '#aaaaaa',
+    fontSize: 12,
+  },
+
+
+
+
 });

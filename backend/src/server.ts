@@ -1,13 +1,11 @@
+import 'dotenv/config';
 import express, {Request, Response} from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
-
 import connectDB from './config/db';
 import reelRoutes from './Routes/reelRoutes';
 import cloudinaryRoutes from './Routes/cloudinaryRoutes';
 import authRoutes from './Routes/authRoutes';
 
-dotenv.config();
 
 const app = express();
 

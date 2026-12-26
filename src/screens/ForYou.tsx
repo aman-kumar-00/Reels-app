@@ -56,6 +56,13 @@ type Reel = {
   views: number;
   createdAt: string;
   updatedAt: string;
+
+
+  userId?: {
+    _id: string;
+    name?: string;
+    email?: string;
+  } | null;
 };
 
 type ReelsResponse = {
@@ -770,21 +777,27 @@ const ForYou = () => {
         </View>
 
         {/* Reel information */}
+        {/* Reel information */}
         <View style={styles.info}>
-
           <Text style={styles.username}>
-            @reelsapp
+            {item.userId?.name?.trim() ||
+              item.userId?.email?.split('@')[0] ||
+              'Unknown user'}
           </Text>
 
           <Text style={styles.caption}>
-            {item.description ||
-              item.title}
+            {item.title}
           </Text>
+
+          {!!item.description?.trim() && (
+            <Text style={styles.caption}>
+              {item.description}
+            </Text>
+          )}
 
           <Text style={styles.audio}>
             🎵 Original audio
           </Text>
-
         </View>
 
       </View>

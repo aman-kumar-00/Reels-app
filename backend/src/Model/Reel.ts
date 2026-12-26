@@ -1,4 +1,4 @@
-import mongoose, {Document, Schema} from 'mongoose';
+import mongoose, { Document, Schema } from 'mongoose';
 
 export interface IReel extends Document {
   title: string;
@@ -7,6 +7,7 @@ export interface IReel extends Document {
   description?: string;
   likes: number;
   views: number;
+  userId: mongoose.Types.ObjectId;
   createdAt: Date;
 }
 
@@ -33,6 +34,12 @@ const reelSchema = new Schema<IReel>(
       default: '',
     },
 
+    userId: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      required: false,
+    },
+
     likes: {
       type: Number,
       default: 0,
@@ -48,9 +55,6 @@ const reelSchema = new Schema<IReel>(
   },
 );
 
-const Reel = mongoose.model<IReel>(
-  'Reel',
-  reelSchema,
-);
+const Reel = mongoose.model<IReel>('Reel', reelSchema);
 
 export default Reel;

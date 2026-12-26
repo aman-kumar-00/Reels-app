@@ -1,69 +1,211 @@
-import {Router, Request, Response} from 'express';
+import { Router, Request, Response } from 'express';
 import Like from '../Model/Like';
 import Comment from '../Model/Comment';
 import mongoose from 'mongoose';
 import Reel from '../Model/Reel';
 import authMiddleware from '../Middleware/authMiddleware';
+import User from '../Model/User';
+import cloudinary from '../config/cloudinary';
 
 const router = Router();
 
 // GET all reels
-router.get(
-  '/',
-  async (req: Request, res: Response) => {
-    try {
-      const reels = await Reel.find()
-        .sort({createdAt: -1})
-        .lean();
+router.get('/', async (req: Request, res: Response) => {
+  try {
+    const reels = await Reel.find()
+      .populate({
+        path: 'userId',
+        select: 'name email',
+      })
+      .sort({ createdAt: -1 })
+      .lean();
 
-      // Calculate counts from the Comment collection so existing reels
-      // and comments created before this feature are included.
-      const commentCounts = await Comment.aggregate([
-        {
-          $group: {
-            _id: '$reelId',
-            count: {$sum: 1},
-          },
+    // Calculate counts from the Comment collection so existing reels
+    // and comments created before this feature are included.
+    const commentCounts = await Comment.aggregate([
+      {
+        $group: {
+          _id: '$reelId',
+          count: { $sum: 1 },
         },
-      ]);
+      },
+    ]);
 
-      const commentCountMap = new Map(
-        commentCounts.map(item => [String(item._id), item.count]),
-      );
+    const commentCountMap = new Map(
+      commentCounts.map(item => [String(item._id), item.count]),
+    );
 
-      const reelsWithCommentCounts = reels.map(reel => ({
-        ...reel,
-        commentsCount: commentCountMap.get(String(reel._id)) ?? 0,
-      }));
+    const reelsWithCommentCounts = reels.map(reel => ({
+      ...reel,
+      commentsCount: commentCountMap.get(String(reel._id)) ?? 0,
+    }));
 
-      res.status(200).json({
-        success: true,
-        count: reelsWithCommentCounts.length,
-        data: reelsWithCommentCounts,
-      });
-    } catch (error) {
-      console.error(
-        'Error fetching reels:',
-        error,
-      );
+    res.status(200).json({
+      success: true,
+      count: reelsWithCommentCounts.length,
+      data: reelsWithCommentCounts,
+    });
+  } catch (error) {
+    console.error('Error fetching reels:', error);
 
-      res.status(500).json({
+    res.status(500).json({
+      success: false,
+      message: 'Failed to fetch reels',
+    });
+  }
+});
+
+// GET reels uploaded by the currently logged-in user//
+router.get('/mine', authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const userId = req.userId;
+
+    if (
+      typeof userId !== 'string' ||
+      !mongoose.Types.ObjectId.isValid(userId)
+    ) {
+      return res.status(401).json({
         success: false,
-        message: 'Failed to fetch reels',
+        message: 'Invalid user ID',
       });
     }
-  },
-);
+
+    const reels = await Reel.find({
+      userId: new mongoose.Types.ObjectId(userId),
+    })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    return res.status(200).json({
+      success: true,
+      count: reels.length,
+      data: reels,
+    });
+  } catch (error) {
+    console.error('FETCH MY REELS ERROR:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to fetch your reels',
+    });
+  }
+});
+
+
 
 // GET a single reel by ID
 
 // GET reels liked by the currently logged-in user
-router.get(
-  '/liked',
+router.get('/liked', authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const userId = req.userId;
+
+    if (
+      typeof userId !== 'string' ||
+      !mongoose.Types.ObjectId.isValid(userId)
+    ) {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid user ID',
+      });
+    }
+
+    const likes = await Like.find({
+      userId: new mongoose.Types.ObjectId(userId),
+    })
+      .sort({ createdAt: -1 })
+      .populate({
+        path: 'reelId',
+        select: 'title videoUrl description likes views createdAt',
+      })
+      .lean();
+
+    const likedReels = likes
+      .map(like => like.reelId)
+      .filter(reel => reel !== null);
+
+    return res.status(200).json({
+      success: true,
+      count: likedReels.length,
+      data: likedReels,
+    });
+  } catch (error) {
+    console.error('FETCH LIKED REELS ERROR:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to fetch liked reels',
+    });
+  }
+});
+
+// CREATE a reel
+router.post('/', authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const { title, videoUrl, publicId, description } = req.body;
+
+    const userId = req.userId;
+
+    if (
+      typeof userId !== 'string' ||
+      !mongoose.Types.ObjectId.isValid(userId)
+    ) {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid user ID',
+      });
+    }
+
+    if (!title || !videoUrl || !publicId) {
+      res.status(400).json({
+        success: false,
+        message: 'title, videoUrl and publicId are required',
+      });
+
+      return;
+    }
+
+    const reel = await Reel.create({
+      title,
+      videoUrl,
+      publicId,
+      description: description || '',
+       userId: new mongoose.Types.ObjectId(userId),
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Reel created successfully',
+      data: reel,
+    });
+  } catch (error) {
+    console.error('Error creating reel:', error);
+
+    res.status(500).json({
+      success: false,
+      message: 'Failed to create reel',
+    });
+  }
+});
+
+// DELETE a reel (only its owner can delete it)
+router.delete(
+  '/:reelId',
   authMiddleware,
   async (req: Request, res: Response) => {
     try {
+      const { reelId } = req.params;
       const userId = req.userId;
+
+      if (
+        typeof reelId !== 'string' ||
+        !mongoose.Types.ObjectId.isValid(reelId)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid reel ID',
+        });
+      }
 
       if (
         typeof userId !== 'string' ||
@@ -75,85 +217,61 @@ router.get(
         });
       }
 
-      const likes = await Like.find({
+      // Find the reel only if it belongs to the logged-in user
+      const reel = await Reel.findOne({
+        _id: reelId,
         userId: new mongoose.Types.ObjectId(userId),
-      })
-        .sort({createdAt: -1})
-        .populate({
-          path: 'reelId',
-          select: 'title videoUrl description likes views createdAt',
-        })
-        .lean();
+      });
 
-      const likedReels = likes
-        .map(like => like.reelId)
-        .filter(reel => reel !== null);
+      if (!reel) {
+        return res.status(404).json({
+          success: false,
+          message: 'Reel not found or you are not allowed to delete it',
+        });
+      }
+
+      // Delete video from Cloudinary
+      const cloudinaryResult = await cloudinary.uploader.destroy(
+        reel.publicId,
+        {
+          resource_type: 'video',
+        },
+      );
+
+      if (
+        cloudinaryResult.result !== 'ok' &&
+        cloudinaryResult.result !== 'not found'
+      ) {
+        return res.status(502).json({
+          success: false,
+          message: 'Failed to delete video from Cloudinary',
+        });
+      }
+
+      // Remove related likes and comments
+      await Like.deleteMany({ reelId: reel._id });
+      await Comment.deleteMany({ reelId: reel._id });
+
+      // Finally remove the reel from MongoDB
+      await Reel.deleteOne({ _id: reel._id });
 
       return res.status(200).json({
         success: true,
-        count: likedReels.length,
-        data: likedReels,
+        message: 'Reel deleted successfully',
       });
     } catch (error) {
-      console.error('FETCH LIKED REELS ERROR:', error);
+      console.error('DELETE REEL ERROR:', error);
 
       return res.status(500).json({
         success: false,
-        message: 'Failed to fetch liked reels',
+        message: 'Failed to delete reel',
       });
     }
   },
 );
 
 
-// CREATE a reel
-router.post(
-  '/',
-    authMiddleware,
-  async (req: Request, res: Response) => {
-    try {
-      const {
-        title,
-        videoUrl,
-        publicId,
-        description,
-      } = req.body;
 
-      if (!title || !videoUrl || !publicId) {
-        res.status(400).json({
-          success: false,
-          message:
-            'title, videoUrl and publicId are required',
-        });
-
-        return;
-      }
-
-      const reel = await Reel.create({
-        title,
-        videoUrl,
-        publicId,
-        description: description || '',
-      });
-
-      res.status(201).json({
-        success: true,
-        message: 'Reel created successfully',
-        data: reel,
-      });
-    } catch (error) {
-      console.error(
-        'Error creating reel:',
-        error,
-      );
-
-      res.status(500).json({
-        success: false,
-        message: 'Failed to create reel',
-      });
-    }
-  },
-);
 
 
 // LIKE / UNLIKE a reel
@@ -211,10 +329,7 @@ router.post(
           _id: existingLike._id,
         });
 
-        await Reel.updateOne(
-          {_id: reelId},
-          {$inc: {likes: -1}},
-        );
+        await Reel.updateOne({ _id: reelId }, { $inc: { likes: -1 } });
 
         const updatedReel = await Reel.findById(reelId);
 
@@ -249,10 +364,7 @@ router.post(
       }
 
       // Increase reel like count
-      await Reel.updateOne(
-        {_id: reelId},
-        {$inc: {likes: 1}},
-      );
+      await Reel.updateOne({ _id: reelId }, { $inc: { likes: 1 } });
 
       const updatedReel = await Reel.findById(reelId);
 
@@ -262,7 +374,6 @@ router.post(
         likes: updatedReel?.likes ?? 0,
         message: 'Reel liked successfully',
       });
-
     } catch (error) {
       console.error('LIKE ERROR:', error);
 
@@ -317,7 +428,6 @@ router.get(
         success: true,
         liked: !!like,
       });
-
     } catch (error) {
       console.error('CHECK LIKE ERROR:', error);
 
@@ -329,51 +439,47 @@ router.get(
   },
 );
 
-
 // GET comments for a reel (public)
-router.get(
-  '/:reelId/comments',
-  async (req: Request, res: Response) => {
-    try {
-      const {reelId} = req.params;
+router.get('/:reelId/comments', async (req: Request, res: Response) => {
+  try {
+    const { reelId } = req.params;
 
-      if (
-        typeof reelId !== 'string' ||
-        !mongoose.Types.ObjectId.isValid(reelId)
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: 'Invalid reel ID',
-        });
-      }
-
-      const reel = await Reel.findById(reelId).select('_id');
-      if (!reel) {
-        return res.status(404).json({
-          success: false,
-          message: 'Reel not found',
-        });
-      }
-
-      const comments = await Comment.find({reelId})
-        .populate('userId', 'name reelsAppId')
-        .sort({createdAt: -1})
-        .lean();
-
-      return res.status(200).json({
-        success: true,
-        count: comments.length,
-        data: comments,
-      });
-    } catch (error) {
-      console.error('FETCH COMMENTS ERROR:', error);
-      return res.status(500).json({
+    if (
+      typeof reelId !== 'string' ||
+      !mongoose.Types.ObjectId.isValid(reelId)
+    ) {
+      return res.status(400).json({
         success: false,
-        message: 'Failed to fetch comments',
+        message: 'Invalid reel ID',
       });
     }
-  },
-);
+
+    const reel = await Reel.findById(reelId).select('_id');
+    if (!reel) {
+      return res.status(404).json({
+        success: false,
+        message: 'Reel not found',
+      });
+    }
+
+    const comments = await Comment.find({ reelId })
+      .populate('userId', 'name reelsAppId')
+      .sort({ createdAt: -1 })
+      .lean();
+
+    return res.status(200).json({
+      success: true,
+      count: comments.length,
+      data: comments,
+    });
+  } catch (error) {
+    console.error('FETCH COMMENTS ERROR:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to fetch comments',
+    });
+  }
+});
 
 // CREATE a comment for a reel (authenticated)
 router.post(
@@ -381,9 +487,10 @@ router.post(
   authMiddleware,
   async (req: Request, res: Response) => {
     try {
-      const {reelId} = req.params;
+      const { reelId } = req.params;
       const userId = req.userId;
-      const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+      const text =
+        typeof req.body?.text === 'string' ? req.body.text.trim() : '';
 
       if (
         typeof reelId !== 'string' ||
@@ -437,7 +544,7 @@ router.post(
         .populate('userId', 'name reelsAppId')
         .lean();
 
-      const commentsCount = await Comment.countDocuments({reelId});
+      const commentsCount = await Comment.countDocuments({ reelId });
 
       return res.status(201).json({
         success: true,
@@ -455,14 +562,13 @@ router.post(
   },
 );
 
-
 // DELETE a comment (authenticated; only the comment owner can delete it)
 router.delete(
   '/:reelId/comments/:commentId',
   authMiddleware,
   async (req: Request, res: Response) => {
     try {
-      const {reelId, commentId} = req.params;
+      const { reelId, commentId } = req.params;
       const userId = req.userId;
 
       if (
@@ -502,7 +608,7 @@ router.delete(
         });
       }
 
-      const commentsCount = await Comment.countDocuments({reelId});
+      const commentsCount = await Comment.countDocuments({ reelId });
 
       return res.status(200).json({
         success: true,
