@@ -141,6 +141,12 @@ const ForYou = () => {
   const [isPlaying, setIsPlaying] =
     useState(true);
 
+
+  // View tracking
+  const viewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const countedViewsRef = useRef<Set<string>>(new Set());
+
   const [loading, setLoading] =
     useState(true);
 
@@ -349,6 +355,81 @@ const ForYou = () => {
       }
     },
   ).current;
+
+
+  // ==========================================
+  // COUNT REEL VIEW AFTER 3 SECONDS
+  // ==========================================
+
+  const countReelView = async (reelId: string) => {
+    try {
+      const response = await fetch(
+        `${BACKEND_URL}/api/reels/${reelId}/view`,
+        {
+          method: 'POST',
+        },
+      );
+        
+
+      const result = (await response.json()) as {
+        success: boolean;
+        views: number;
+        message?: string;
+      };
+      
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Failed to count view');
+      }
+
+      console.log('VIEW COUNT UPDATED:', reelId, result.views);
+
+      setReels(previous =>
+        previous.map(reel =>
+          reel._id === reelId
+            ? { ...reel, views: result.views }
+            : reel,
+        ),
+      );
+    } catch (error) {
+      console.error('COUNT VIEW ERROR:', error);
+    }
+  };
+
+  // timer effect to count view after 3 seconds of visibility
+
+  useEffect(() => {
+    const activeReel = reels[activeIndex];
+
+    if (!activeReel || !isPlaying || !isFocused || commentsVisible) {
+      if (viewTimerRef.current) {
+        clearTimeout(viewTimerRef.current);
+        viewTimerRef.current = null;
+      }
+      return;
+    }
+
+    const reelId = activeReel._id;
+
+    if (countedViewsRef.current.has(reelId)) {
+      return;
+    }
+
+    viewTimerRef.current = setTimeout(() => {
+      countedViewsRef.current.add(reelId);
+      countReelView(reelId);
+      viewTimerRef.current = null;
+    }, 3000);
+
+    return () => {
+      if (viewTimerRef.current) {
+        clearTimeout(viewTimerRef.current);
+        viewTimerRef.current = null;
+      }
+    };
+  }, [activeIndex, isPlaying, isFocused, reels, commentsVisible]);
+
+
 
   //==========================================
   //USER  LIKE STATUS

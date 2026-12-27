@@ -441,22 +441,7 @@ const Profile = ({ navigation }: any) => {
 
         {selectedTab === 'History' && (
           <>
-            <View style={styles.filterRow}>
-
-              <TouchableOpacity style={styles.filterButton}>
-                <Text style={styles.filterText}>
-                  Drama
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity style={styles.filterButton}>
-                <Text style={styles.filterText}>
-                  Anime
-                </Text>
-              </TouchableOpacity>
-
-            </View>
-
+           
             <View style={styles.emptyContainer}>
 
               <Text style={styles.emptyIcon}>
@@ -854,35 +839,6 @@ const styles = StyleSheet.create({
 
     marginTop: 0,
   },
-
-  /* ================= FILTERS ================= */
-
-  filterRow: {
-    flexDirection: 'row',
-
-    paddingHorizontal: 20,
-
-    marginTop: 5,
-    marginBottom: 10,
-  },
-
-  filterButton: {
-    backgroundColor: '#555',
-
-    paddingHorizontal: 22,
-    paddingVertical: 7,
-
-    borderRadius: 9,
-
-    marginRight: 12,
-  },
-
-  filterText: {
-    color: '#fff',
-    fontSize: 15,
-    fontWeight: '600',
-  },
-
 
   /* ================= EMPTY STATE ================= */
 

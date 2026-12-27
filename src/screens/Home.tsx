@@ -62,7 +62,7 @@ const Home = () => {
   const reelsListRef = useRef<FlatList<Reel>>(null);
 
   const [reels, setReels] = useState<Reel[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState('Drama');
+ 
   const [selectedFilter, setSelectedFilter] = useState('Popular');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -292,38 +292,8 @@ const Home = () => {
   return (
     <View style={styles.container}>
 
-      {/* Category */}
-      <View style={styles.categoryRow}>
-        <TouchableOpacity
-          onPress={() => {
-            resetGridPosition();
-            setSelectedCategory('Drama');
-          }}>
-          <Text
-            style={
-              selectedCategory === 'Drama'
-                ? styles.activeCategory
-                : styles.category
-            }>
-            Drama
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={() => {
-            resetGridPosition();
-            setSelectedCategory('Anime');
-          }}>
-          <Text
-            style={
-              selectedCategory === 'Anime'
-                ? styles.activeCategory
-                : styles.category
-            }>
-            Anime
-          </Text>
-        </TouchableOpacity>
-      </View>
+    
+     
 
       {/* Filters */}
       <ScrollView
@@ -437,31 +407,10 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#0b090c',
-    paddingTop: 15,
+    paddingTop: 40,
   },
 
-  categoryRow: {
-    flexDirection: 'row',
-    paddingHorizontal: 20,
-    marginBottom: 15,
-    gap: 30,
-  },
-
-  activeCategory: {
-    color: '#ffffff',
-    fontSize: 28,
-    fontWeight: '500',
-    borderBottomWidth: 3,
-    borderBottomColor: '#ffffff',
-    paddingBottom: 5,
-  },
-
-  category: {
-    color: '#999999',
-    fontSize: 28,
-    fontWeight: '500',
-  },
-
+  
   filterRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',

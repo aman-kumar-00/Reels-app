@@ -91,8 +91,6 @@ router.get('/mine', authMiddleware, async (req: Request, res: Response) => {
   }
 });
 
-
-
 // GET a single reel by ID
 
 // GET reels liked by the currently logged-in user
@@ -170,7 +168,7 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
       videoUrl,
       publicId,
       description: description || '',
-       userId: new mongoose.Types.ObjectId(userId),
+      userId: new mongoose.Types.ObjectId(userId),
     });
 
     res.status(201).json({
@@ -270,9 +268,50 @@ router.delete(
   },
 );
 
+// COUNT A REEL VIEW (public: logged-in and guest viewers)
+router.post('/:reelId/view', async (req: Request, res: Response) => {
+  try {
+    const { reelId } = req.params;
 
+    if (
+      typeof reelId !== 'string' ||
+      !mongoose.Types.ObjectId.isValid(reelId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid reel ID',
+      });
+    }
 
+    const updatedReel = await Reel.findByIdAndUpdate(
+      reelId,
+      { $inc: { views: 1 } },
+      {
+        returnDocument: 'after',
+        select: 'views',
+      },
+    );
 
+    if (!updatedReel) {
+      return res.status(404).json({
+        success: false,
+        message: 'Reel not found',
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      views: updatedReel.views,
+    });
+  } catch (error) {
+    console.error('COUNT REEL VIEW ERROR:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to count reel view',
+    });
+  }
+});
 
 // LIKE / UNLIKE a reel
 router.post(
