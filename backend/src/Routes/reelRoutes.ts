@@ -6,6 +6,7 @@ import Reel from '../Model/Reel';
 import authMiddleware from '../Middleware/authMiddleware';
 import User from '../Model/User';
 import cloudinary from '../config/cloudinary';
+import ViewHistory from '../Model/ViewHistory';
 
 const router = Router();
 
@@ -477,6 +478,127 @@ router.get(
     }
   },
 );
+
+// SAVE OR UPDATE WATCH HISTORY
+router.post(
+  '/:reelId/history',
+  authMiddleware,
+  async (req: Request, res: Response) => {
+    try {
+      const { reelId } = req.params;
+      const userId = req.userId;
+
+      if (
+        typeof reelId !== 'string' ||
+        !mongoose.Types.ObjectId.isValid(reelId)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid reel ID',
+        });
+      }
+
+      if (
+        typeof userId !== 'string' ||
+        !mongoose.Types.ObjectId.isValid(userId)
+      ) {
+        return res.status(401).json({
+          success: false,
+          message: 'Invalid user ID',
+        });
+      }
+
+      const reel = await Reel.findById(reelId).select('_id');
+
+      if (!reel) {
+        return res.status(404).json({
+          success: false,
+          message: 'Reel not found',
+        });
+      }
+
+      await ViewHistory.findOneAndUpdate(
+        {
+          userId: new mongoose.Types.ObjectId(userId),
+          reelId: new mongoose.Types.ObjectId(reelId),
+        },
+        {
+          $set: {
+            viewedAt: new Date(),
+          },
+        },
+        {
+          upsert: true,
+          new: true,
+          setDefaultsOnInsert: true,
+        },
+      );
+
+      return res.status(200).json({
+        success: true,
+        message: 'Watch history updated',
+      });
+    } catch (error) {
+      console.error('SAVE WATCH HISTORY ERROR:', error);
+
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to save watch history',
+      });
+    }
+  },
+);
+
+// GET CURRENT USER'S WATCH HISTORY
+router.get('/history', authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const userId = req.userId;
+
+    if (
+      typeof userId !== 'string' ||
+      !mongoose.Types.ObjectId.isValid(userId)
+    ) {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid user ID',
+      });
+    }
+
+    const history = await ViewHistory.find({
+      userId: new mongoose.Types.ObjectId(userId),
+    })
+      .sort({ viewedAt: -1 })
+      .populate({
+        path: 'reelId',
+        select: 'title videoUrl description likes views createdAt userId',
+        populate: {
+          path: 'userId',
+          select: 'name',
+        },
+      })
+      .lean();
+
+    const historyData = history
+      .filter(item => item.reelId !== null)
+      .map(item => ({
+        ...item.reelId,
+        viewedAt: item.viewedAt,
+      }));
+
+    return res.status(200).json({
+      success: true,
+      count: historyData.length,
+      data: historyData,
+    });
+  } catch (error) {
+    console.error('FETCH WATCH HISTORY ERROR:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to fetch watch history',
+    });
+  }
+});
 
 // GET comments for a reel (public)
 router.get('/:reelId/comments', async (req: Request, res: Response) => {

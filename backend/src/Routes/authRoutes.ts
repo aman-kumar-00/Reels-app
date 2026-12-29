@@ -5,6 +5,11 @@ import jwt, { SignOptions } from 'jsonwebtoken';
 
 import User from '../Model/User';
 import authMiddleware from '../Middleware/authMiddleware';
+import mongoose from 'mongoose';
+import Reel from '../Model/Reel';
+import Like from '../Model/Like';
+import Comment from '../Model/Comment';
+import cloudinary from '../config/cloudinary';
 
 const router = Router();
 
@@ -306,5 +311,135 @@ router.get('/me', authMiddleware, async (req: Request, res: Response) => {
     });
   }
 });
+
+
+// /////////////////////////////////
+//DELETE ACCOUNT  /////////////////
+
+router.delete(
+  '/delete-account',
+  authMiddleware,
+  async (req: Request, res: Response) => {
+    try {
+      const userId = req.userId;
+
+      if (
+        typeof userId !== 'string' ||
+        !mongoose.Types.ObjectId.isValid(userId)
+      ) {
+        return res.status(401).json({
+          success: false,
+          message: 'Invalid user ID',
+        });
+      }
+
+      const userObjectId = new mongoose.Types.ObjectId(userId);
+
+      // 1. Verify user exists
+      const user = await User.findById(userObjectId);
+
+      if (!user) {
+        return res.status(404).json({
+          success: false,
+          message: 'User not found',
+        });
+      }
+
+      // 2. Find all reels uploaded by this user
+      const userReels = await Reel.find({
+        userId: userObjectId,
+      }).select('_id publicId');
+
+      const reelIds = userReels.map(reel => reel._id);
+
+      // 3. Delete all uploaded videos from Cloudinary
+      const cloudinaryResults = await Promise.all(
+        userReels.map(reel =>
+          cloudinary.uploader.destroy(reel.publicId, {
+            resource_type: 'video',
+          }),
+        ),
+      );
+
+      // Stop if any video could not be deleted
+      const failedDeletion = cloudinaryResults.some(
+        result =>
+          result.result !== 'ok' &&
+          result.result !== 'not found',
+      );
+
+      if (failedDeletion) {
+        return res.status(502).json({
+          success: false,
+          message:
+            'Some videos could not be deleted. Account was not deleted. Please retry.',
+        });
+      }
+
+      // 4. Delete MongoDB records in a transaction
+      const session = await mongoose.startSession();
+
+      try {
+        await session.withTransaction(async () => {
+          // Delete likes given by this user
+          await Like.deleteMany(
+            { userId: userObjectId },
+            { session },
+          );
+
+          // Delete likes received by this user's reels
+          if (reelIds.length > 0) {
+            await Like.deleteMany(
+              { reelId: { $in: reelIds } },
+              { session },
+            );
+
+            // Delete comments on this user's reels
+            await Comment.deleteMany(
+              { reelId: { $in: reelIds } },
+              { session },
+            );
+
+            // Delete uploaded reels
+            await Reel.deleteMany(
+              { userId: userObjectId },
+              { session },
+            );
+          }
+
+          // Delete comments written by this user on other reels
+          await Comment.deleteMany(
+            { userId: userObjectId },
+            { session },
+          );
+
+          // Finally delete the user
+          await User.deleteOne(
+            { _id: userObjectId },
+            { session },
+          );
+        });
+      } finally {
+        await session.endSession();
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: 'Account and associated data deleted successfully',
+      });
+    } catch (error) {
+      console.error('DELETE ACCOUNT ERROR:', error);
+
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to delete account. Please try again.',
+      });
+    }
+  },
+);
+
+
+
+
 
 export default router;

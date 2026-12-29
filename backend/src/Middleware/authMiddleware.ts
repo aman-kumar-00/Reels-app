@@ -1,11 +1,13 @@
+
 import {Request, Response, NextFunction} from 'express';
 import jwt from 'jsonwebtoken';
+import User from '../Model/User';
 
 interface JwtPayload {
   userId: string;
 }
 
-const authMiddleware = (
+const authMiddleware = async (
   req: Request,
   res: Response,
   next: NextFunction,
@@ -15,39 +17,46 @@ const authMiddleware = (
     const authHeader = req.headers.authorization;
 
     if (!authHeader) {
-      res.status(401).json({
+      return res.status(401).json({
         success: false,
         message: 'Authentication token is required',
       });
-      return;
     }
 
     // 2. Check Bearer format
     const parts = authHeader.split(' ');
 
     if (parts.length !== 2 || parts[0] !== 'Bearer') {
-      res.status(401).json({
+      return res.status(401).json({
         success: false,
         message: 'Invalid authorization format',
       });
-      return;
     }
-
-    const token = parts[1];
 
     // 3. Verify JWT
     const decoded = jwt.verify(
-      token,
+      parts[1],
       process.env.JWT_SECRET as string,
     ) as JwtPayload;
 
-    // 4. Store user ID for the next route
-    req.userId = decoded.userId;
+    // 4. Check whether the user still exists
+    const user = await User.findById(decoded.userId).select('_id');
 
-    // 5. Continue to the route
-    next();
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: 'Account no longer exists. Please sign in again.',
+      });
+    }
+
+    // 5. Store verified user ID
+    req.userId = user._id.toString();
+
+    // 6. Continue to the route
+    return next();
+
   } catch (error) {
-    res.status(401).json({
+    return res.status(401).json({
       success: false,
       message: 'Invalid or expired token',
     });

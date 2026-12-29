@@ -147,6 +147,9 @@ const ForYou = () => {
 
   const countedViewsRef = useRef<Set<string>>(new Set());
 
+  //save watch history tracking
+  const savedHistoryRef = useRef<Set<string>>(new Set());
+
   const [loading, setLoading] =
     useState(true);
 
@@ -369,14 +372,14 @@ const ForYou = () => {
           method: 'POST',
         },
       );
-        
+
 
       const result = (await response.json()) as {
         success: boolean;
         views: number;
         message?: string;
       };
-      
+
 
       if (!response.ok || !result.success) {
         throw new Error(result.message || 'Failed to count view');
@@ -396,6 +399,47 @@ const ForYou = () => {
     }
   };
 
+
+
+
+  const saveWatchHistory = async (reelId: string) => {
+    if (!token || savedHistoryRef.current.has(reelId)) {
+      return;
+    }
+
+    // Prevent duplicate requests
+    savedHistoryRef.current.add(reelId);
+
+    try {
+      const response = await fetch(
+        `${BACKEND_URL}/api/reels/${reelId}/history`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      const result = (await response.json()) as {
+        success: boolean;
+        message?: string;
+      };
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || 'Failed to save watch history',
+        );
+      }
+
+      console.log('WATCH HISTORY SAVED:', reelId);
+    } catch (error) {
+      // Allow retry if the request fails
+      savedHistoryRef.current.delete(reelId);
+
+      console.error('SAVE WATCH HISTORY ERROR:', error);
+    }
+  };
   // timer effect to count view after 3 seconds of visibility
 
   useEffect(() => {
@@ -417,7 +461,15 @@ const ForYou = () => {
 
     viewTimerRef.current = setTimeout(() => {
       countedViewsRef.current.add(reelId);
+
+      // Public view counter (guests and logged-in users)
       countReelView(reelId);
+
+      // Personal watch history (logged-in users only)
+      if (token) {
+        saveWatchHistory(reelId);
+      }
+
       viewTimerRef.current = null;
     }, 3000);
 
@@ -427,7 +479,7 @@ const ForYou = () => {
         viewTimerRef.current = null;
       }
     };
-  }, [activeIndex, isPlaying, isFocused, reels, commentsVisible]);
+  }, [activeIndex, isPlaying, isFocused, reels, commentsVisible, token]);
 
 
 

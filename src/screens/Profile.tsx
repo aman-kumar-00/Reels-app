@@ -30,6 +30,28 @@ type LikedReelsResponse = {
   message?: string;
 };
 
+
+type HistoryReel = {
+  _id: string;
+  title: string;
+  videoUrl: string;
+  description?: string;
+  likes: number;
+  views: number;
+  viewedAt: string;
+  userId?: {
+    _id: string;
+    name?: string;
+  } | null;
+};
+
+type WatchHistoryResponse = {
+  success: boolean;
+  count: number;
+  data: HistoryReel[];
+  message?: string;
+};
+
 const BACKEND_URL = 'http://localhost:5000';
 
 
@@ -57,6 +79,13 @@ const Profile = ({ navigation }: any) => {
   const [myReels, setMyReels] = useState<LikedReel[]>([]);
   const [myReelsLoading, setMyReelsLoading] = useState(false);
   const [myReelsError, setMyReelsError] = useState('');
+
+
+  //history reels state
+  const [historyReels, setHistoryReels] = useState<HistoryReel[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
+
 
   useFocusEffect(
     useCallback(() => {
@@ -117,6 +146,78 @@ const Profile = ({ navigation }: any) => {
       };
 
       fetchLikedReels();
+
+      return () => {
+        isActive = false;
+      };
+    }, [selectedTab, user, token]),
+  );
+
+  //history reels fetch
+
+  useFocusEffect(
+    useCallback(() => {
+      if (selectedTab !== 'History') {
+        return;
+      }
+
+      if (!user || !token) {
+        setHistoryReels([]);
+        return;
+      }
+
+      let isActive = true;
+
+      const fetchWatchHistory = async () => {
+        try {
+          setHistoryLoading(true);
+          setHistoryError('');
+
+          const response = await fetch(
+            `${BACKEND_URL}/api/reels/history`,
+            {
+              method: 'GET',
+              headers: {
+                Authorization: `Bearer ${token}`,
+              },
+            },
+          );
+
+          const result =
+            (await response.json()) as WatchHistoryResponse;
+
+          if (!response.ok || !result.success) {
+            throw new Error(
+              result.message || 'Failed to fetch watch history',
+            );
+          }
+
+          if (isActive) {
+            setHistoryReels(result.data || []);
+
+            console.log(
+              'WATCH HISTORY FETCHED:',
+              result.count,
+            );
+          }
+        } catch (error) {
+          console.error('FETCH WATCH HISTORY ERROR:', error);
+
+          if (isActive) {
+            setHistoryError(
+              error instanceof Error
+                ? error.message
+                : 'Failed to load watch history',
+            );
+          }
+        } finally {
+          if (isActive) {
+            setHistoryLoading(false);
+          }
+        }
+      };
+
+      fetchWatchHistory();
 
       return () => {
         isActive = false;
@@ -261,6 +362,75 @@ const Profile = ({ navigation }: any) => {
   const handleSignIn = () => {
     navigation.getParent()?.navigate('Login');
   };
+
+
+  ///     account                     ///////////
+  ////       delete                  //////////
+
+
+  const handleDeleteAccount = () => {
+    if (!user || !token) {
+      Alert.alert('Sign in required', 'Please sign in first.');
+      return;
+    }
+
+    Alert.alert(
+      'Delete Account Permanently?',
+      'This will permanently delete your account, uploaded videos, reels, likes and comments. This action cannot be undone.',
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+        {
+          text: 'Delete Account',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const response = await fetch(
+                `${BACKEND_URL}/api/auth/delete-account`,
+                {
+                  method: 'DELETE',
+                  headers: {
+                    Authorization: `Bearer ${token}`,
+                  },
+                },
+              );
+
+              const result = (await response.json()) as {
+                success?: boolean;
+                message?: string;
+              };
+
+              if (!response.ok || !result.success) {
+                throw new Error(
+                  result.message || 'Account deletion failed',
+                );
+              }
+
+              // Clear local authentication after successful deletion
+              await logout();
+
+              Alert.alert(
+                'Account Deleted',
+                'Your account and associated data have been deleted.',
+              );
+            } catch (error) {
+              console.error('DELETE ACCOUNT ERROR:', error);
+
+              Alert.alert(
+                'Deletion Failed',
+                error instanceof Error
+                  ? error.message
+                  : 'Unable to delete account. Please try again.',
+              );
+            }
+          },
+        },
+      ],
+    );
+  };
+
 
   const handleLogout = () => {
     Alert.alert(
@@ -439,22 +609,79 @@ const Profile = ({ navigation }: any) => {
 
       <View style={styles.contentContainer}>
 
+
         {selectedTab === 'History' && (
-          <>
-           
-            <View style={styles.emptyContainer}>
+          <View style={{ flex: 1 }}>
+            {historyLoading ? (
+              <View style={styles.emptyContainer}>
+                <ActivityIndicator size="large" color="#fff" />
+                <Text style={styles.emptyText}>
+                  Loading watch history...
+                </Text>
+              </View>
+            ) : historyError ? (
+              <View style={styles.emptyContainer}>
+                <Text style={styles.emptyText}>
+                  {historyError}
+                </Text>
+              </View>
+            ) : !user ? (
+              <View style={styles.emptyContainer}>
+                <Text style={styles.emptyText}>
+                  Please sign in to see your history.
+                </Text>
+              </View>
+            ) : historyReels.length === 0 ? (
+              <View style={styles.emptyContainer}>
+                <Text style={styles.emptyIcon}>◷</Text>
+                <Text style={styles.emptyText}>
+                  No watch history yet
+                </Text>
+              </View>
+            ) : (
+              <ScrollView showsVerticalScrollIndicator={false}>
+                {historyReels.map(reel => (
+                  <TouchableOpacity
+                    key={reel._id}
+                    style={styles.myReelCard}
+                    activeOpacity={0.8}
+                    onPress={() => openLikedReel(reel._id)}
+                  >
+                    <View style={styles.myReelVideo}>
+                      <Image
+                        source={{
+                          uri: getReelThumbnail(reel.videoUrl),
+                        }}
+                        style={styles.myReelThumbnail}
+                        resizeMode="cover"
+                      />
+                    </View>
 
-              <Text style={styles.emptyIcon}>
-                ☕
-              </Text>
+                    <View style={styles.myReelInfo}>
+                      <View style={styles.myReelTitleArea}>
+                        <Text
+                          style={styles.myReelTitle}
+                          numberOfLines={2}
+                        >
+                          {reel.title}
+                        </Text>
 
-              <Text style={styles.emptyText}>
-                Go to the homepage to
-              </Text>
-
-            </View>
-          </>
+                        <Text style={styles.historyCreator}>
+                          {reel.userId?.name || 'Unknown creator'}
+                        </Text>
+                        
+                        <Text style={styles.myReelViews}>
+                          {reel.views} views · ♥ {reel.likes}
+                        </Text>
+                      </View>
+                    </View>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            )}
+          </View>
         )}
+
 
         {selectedTab === 'My Reels' && (
           <View style={styles.myReelsContainer}>
@@ -598,13 +825,28 @@ const Profile = ({ navigation }: any) => {
         )}
 
         {selectedTab === 'Settings' && (
-          <View style={styles.emptyContainer}>
-            <Text style={styles.emptyIcon}>
-              ⚙
+          <View style={styles.settingsContainer}>
+            <Text style={styles.settingsHeading}>
+              Account Settings
             </Text>
 
-            <Text style={styles.emptyText}>
-              Settings
+            {user ? (
+              <TouchableOpacity
+                style={styles.deleteAccountButton}
+                activeOpacity={0.8}
+                onPress={handleDeleteAccount}>
+                <Text style={styles.deleteAccountText}>
+                  Delete Account
+                </Text>
+              </TouchableOpacity>
+            ) : (
+              <Text style={styles.settingsDescription}>
+                Sign in to manage your account.
+              </Text>
+            )}
+
+            <Text style={styles.settingsDescription}>
+              Permanently remove your account and associated data.
             </Text>
           </View>
         )}
@@ -963,6 +1205,44 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
 
+  ///// delete account button ///
 
+  settingsContainer: {
+    flex: 1,
+    padding: 20,
+  },
+
+  settingsHeading: {
+    color: '#fff',
+    fontSize: 20,
+    fontWeight: '700',
+    marginBottom: 20,
+  },
+
+  deleteAccountButton: {
+    backgroundColor: '#321b1b',
+    borderWidth: 1,
+    borderColor: '#ff453a',
+    borderRadius: 12,
+    padding: 16,
+  },
+
+  deleteAccountText: {
+    color: '#ff453a',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+
+  settingsDescription: {
+    color: '#999',
+    fontSize: 13,
+    marginTop: 12,
+  },
+
+  historyCreator: {
+  color: '#999',
+  fontSize: 12,
+  marginTop: 5,
+},
 
 });
