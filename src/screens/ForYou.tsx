@@ -34,7 +34,7 @@ const {
   width: SCREEN_WIDTH,
 } = Dimensions.get('window');
 
-const BACKEND_URL = 'http://localhost:5000';
+import { BACKEND_URL } from '../config/api';
 
 const ENABLE_VIDEO = true;
 

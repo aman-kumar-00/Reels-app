@@ -14,7 +14,7 @@ export type CloudinaryUploadResult = {
   bytes: number;
 };
 
-const BACKEND_URL = 'http://localhost:5000';
+import { BACKEND_URL } from '../config/api';
 
 export const uploadReel = async (
   fileUri: string,

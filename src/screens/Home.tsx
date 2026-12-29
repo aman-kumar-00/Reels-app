@@ -14,7 +14,7 @@ import {
   useNavigation,
 } from '@react-navigation/native';
 
-const BACKEND_URL = 'http://localhost:5000';
+import { BACKEND_URL } from '../config/api';
 
 type Reel = {
   _id: string;

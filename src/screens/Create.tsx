@@ -27,7 +27,8 @@ import { launchImageLibrary } from 'react-native-image-picker';
 
 import { uploadReel } from '../service/cloudinaryUpload';
 
-const BACKEND_URL = 'http://localhost:5000';
+import { BACKEND_URL } from '../config/api';
+
 const MAX_VIDEO_DURATION = 60; // seconds
 const MAX_VIDEO_SIZE = 25 * 1024 * 1024; // 25 MB
 

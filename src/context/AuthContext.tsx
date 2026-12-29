@@ -8,7 +8,8 @@ import React, {
 
 import * as Keychain from 'react-native-keychain';
 
-const BACKEND_URL = 'http://localhost:5000';
+import { BACKEND_URL } from '../config/api';
+
 
 interface User {
   id: string;
